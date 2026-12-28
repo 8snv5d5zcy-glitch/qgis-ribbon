@@ -24,6 +24,7 @@ from ..core import shortcut_table as st
 from .action_resolver import display_text
 from .command_shortcuts import OBJECT_PREFIX, can_have_shortcut
 from .extensions import from_python
+from ..kit import log
 from ..kit.signals import alive
 
 PORTABLE = QKeySequence.SequenceFormat.PortableText
@@ -77,7 +78,8 @@ class RibbonPlaces(object):
                 continue
             try:
                 res = resolver.resolve(cmd)
-            except Exception:  # Auflösen darf die Tabelle nie verhindern
+            except Exception as exc:  # Auflösen darf die Tabelle nie verhindern
+                log.info_later("shortcut table, %s: %s" % (cmd.id, exc))
                 continue
             act = res.action
             if act is not None and alive(act):

@@ -235,59 +235,10 @@ def differences(entries, wanted):
     return out
 
 
-# Austausch im Format des QGIS-Dialogs (Einstellungen › Tastaturkürzel › Speichern/Laden)
-XML_VERSION = "1.1"
-
-
-def to_xml(entries, locale="en_US", changed_only=False):
-    """XML wie „Speichern“ im QGIS-Dialog: ``<qgsshortcuts>`` mit ``<action name shortcut setting>``."""
-    from xml.sax.saxutils import quoteattr
-    lines = ["<!DOCTYPE shortcuts>",
-             "<qgsshortcuts version=%s locale=%s>" % (quoteattr(XML_VERSION), quoteattr(locale or "en_US"))]
-    for e in sorted(entries, key=lambda x: x.key):
-        seq = normalize(e.sequence) or ""
-        if changed_only and seq == (normalize(e.default) or ""):
-            continue
-        lines.append("    <action name=%s shortcut=%s setting=%s/>" % (quoteattr(e.label), quoteattr(seq),
-                                                                       quoteattr(e.key)))
-    lines.append("</qgsshortcuts>")
-    return "\n".join(lines) + "\n"
-
-
-class XmlError(Exception):
-    """Datei ist kein Kürzel-Austausch von QGIS."""
-
-
-def from_xml(text):
-    """XML aus dem QGIS-Dialog oder ``to_xml`` -> [(Schlüssel, Name, Kürzel)].
-
-    Ab Version 1.1 trägt jede Zeile den Schlüssel der Einstellung (``setting``); ältere Dateien nur den
-    objectName (``name``), er dient dann als Schlüssel. Kürzel stehen dort in der Schreibweise der Oberfläche
-    (``Strg+S``) und werden vereinheitlicht; unlesbare fallen weg."""
-    import xml.etree.ElementTree as ET
-    try:
-        root = ET.fromstring(text.split("?>", 1)[-1] if text.lstrip().startswith("<?xml") else text)
-    except ET.ParseError as exc:
-        raise XmlError(tr("Not readable: %s") % exc)
-    if root.tag != "qgsshortcuts":
-        raise XmlError(tr("The file is not a shortcuts file of QGIS."))
-    out = []
-    for el in root:
-        if el.tag not in ("action", "shortcut"):
-            continue
-        seq = normalize(el.get("shortcut", ""))
-        if seq is None:
-            continue
-        key = el.get("setting") or el.get("name") or ""
-        if key:
-            out.append((key, el.get("name", ""), seq))
-    return out
-
-
 def plan_import(entries, items, keys_of=None):
     """Was ein Import ändert: ({Schlüssel: Kürzel}, [unbekannte Namen]).
 
-    ``items`` aus ``from_xml``. Schlüssel ohne Eintrag gelten als unbekannt (Plugin fehlt); ``keys_of``
+    ``items`` aus ``shortcut_xml.from_xml``. Schlüssel ohne Eintrag gelten als unbekannt (Plugin fehlt); ``keys_of``
     ordnet alte Dateien (nur objectName) zu: {objectName: Schlüssel}. Ein importiertes Kürzel, das ein Eintrag
     außerhalb des Imports hat, wird dort entfernt (wie „Neu zuweisen“ im QGIS-Dialog)."""
     index = {e.key: e for e in entries}

@@ -10,6 +10,7 @@ from qgis.PyQt.QtCore import QObject
 from qgis.PyQt.QtWidgets import QAction
 
 from qgis_ribbon.core import shortcut_table as st
+from qgis_ribbon.qgis_integration import shortcut_xml
 from qgis_ribbon.plugin import RibbonPlugin
 from qgis_ribbon.qgis_integration import shortcut_source
 from qgis_ribbon.qgis_integration.user_settings import KEY_KEYTIPS_ON
@@ -405,3 +406,25 @@ def test_arrangement_keeps_shortcuts_and_asks_only_when_they_differ(plugin, fake
     assert b.shortcut().isEmpty()
     manager.unregisterAction(a)
     manager.unregisterAction(b)
+
+
+def E(key, seq, window=st.WINDOW_MAIN, context="", **kw):
+    return st.Entry(key=key, label=kw.pop("label", key), sequence=seq, window=window, context=context, **kw)
+
+
+def test_xml_round_trip_and_qgis_files():
+    entries = [E("shortcuts/mActionSave", "Ctrl+S", label="Save & <close>", default="Ctrl+S"),
+               E("shortcuts/mActionX", "Ctrl+E", label="X")]
+    text = shortcut_xml.to_xml(entries, "de_DE")
+    assert text.startswith("<!DOCTYPE shortcuts>") and 'locale="de_DE"' in text
+    assert shortcut_xml.from_xml(text) == [("shortcuts/mActionSave", "Save & <close>", "Ctrl+S"),
+                                 ("shortcuts/mActionX", "X", "Ctrl+E")]
+    assert [k for k, _n, _s in shortcut_xml.from_xml(shortcut_xml.to_xml(entries, changed_only=True))] == ["shortcuts/mActionX"]
+    qgis = ('<?xml version="1.0"?>\n<!DOCTYPE shortcuts>\n<qgsshortcuts version="1.0" locale="de_DE">\n'
+            '    <action name="mActionSave" shortcut="Strg+Umschalt+S"/>\n'
+            '    <action name="kaputt" shortcut="Hyper+X"/>\n</qgsshortcuts>\n')
+    assert shortcut_xml.from_xml(qgis) == [("mActionSave", "mActionSave", "Ctrl+Shift+S")]
+    with pytest.raises(shortcut_xml.XmlError):
+        shortcut_xml.from_xml("<andere/>")
+    with pytest.raises(shortcut_xml.XmlError):
+        shortcut_xml.from_xml("kein xml")

@@ -14,7 +14,7 @@ from qgis.PyQt.QtWidgets import QFileDialog, QMessageBox
 
 from ..core import shortcut_table as st
 from ..kit.i18n import tr
-from ..qgis_integration import shortcut_source
+from ..qgis_integration import shortcut_source, shortcut_xml
 from .shortcut_table import display
 
 MAX_LINES = 12
@@ -72,16 +72,16 @@ def ask_xml_path(parent, save, title):
 
 def export_xml(path, entries, changed_only=False):
     with io.open(path, "w", encoding="utf-8") as fh:
-        fh.write(st.to_xml(entries, QLocale().name(), changed_only))
+        fh.write(shortcut_xml.to_xml(entries, QLocale().name(), changed_only))
 
 
 def read_xml(path):
-    """-> [(Schlüssel, Name, Kürzel)]; löst ``core.shortcut_table.XmlError`` aus."""
+    """-> [(Schlüssel, Name, Kürzel)]; löst ``shortcut_xml.XmlError`` aus."""
     try:
         with io.open(path, encoding="utf-8") as fh:
-            return st.from_xml(fh.read())
+            return shortcut_xml.from_xml(fh.read())
     except OSError as exc:
-        raise st.XmlError(tr("File not readable: %s") % exc)
+        raise shortcut_xml.XmlError(tr("File not readable: %s") % exc)
 
 
 def import_summary(entries, changes, unknown):

@@ -44,7 +44,7 @@ import io
 import json
 import os
 import platform
-import random
+import secrets
 import sys
 import threading
 import time
@@ -58,7 +58,7 @@ from ..core import profile_report
 from ..kit.i18n import tr
 from .context_state import layer_kind
 from ..kit.signals import alive
-from ..kit import lifetime
+from ..kit import lifetime, log
 
 LOG_TAG = "QGIS Ribbon"
 ENV_SWITCH = "QGIS_RIBBON_PROFILE"
@@ -181,7 +181,7 @@ class Profiler(object):
         self._buffer = deque()
         self._patches = []            # (Besitzer, Name, Original)
         self._connections = []        # (Signal, Slot)
-        self._salt = "%08x" % random.getrandbits(32)
+        self._salt = secrets.token_hex(4)
         # Takt
         self._timer = None
         self._beat = 0.0
@@ -386,7 +386,7 @@ class Profiler(object):
     def _lid(self, layer):
         if not self.anonymize:
             return layer.id()
-        return hashlib.sha1((self._salt + layer.id()).encode("utf-8")).hexdigest()[:6]
+        return hashlib.sha256((self._salt + layer.id()).encode("utf-8")).hexdigest()[:6]
 
     def input(self, what, obj):
         window = obj.window() if hasattr(obj, "window") and obj.isWidgetType() else None
@@ -529,8 +529,8 @@ class Profiler(object):
                 if after is not None:
                     try:
                         after(args)
-                    except Exception:
-                        pass
+                    except Exception as exc:  # die Messung darf den Aufruf nie stören
+                        log.info_later("profiling %s: %s" % (label, exc))
 
         setattr(owner, name, wrapper)
         self._patches.append((owner, name, original))
@@ -591,7 +591,7 @@ def start(folder=None, clicks=False, anonymize=True, stall_ms=STALL_MS, iface=No
     QgsMessageLog.logMessage(message, LOG_TAG, Qgis.MessageLevel.Info)
     try:
         iface.messageBar().pushMessage(LOG_TAG, message, level=Qgis.MessageLevel.Info, duration=10)
-    except Exception:
+    except (AttributeError, RuntimeError):  # ohne Hauptfenster bleibt nur das Protokoll
         pass
     return _active.path
 
@@ -607,7 +607,7 @@ def stop():
     QgsMessageLog.logMessage(message, LOG_TAG, Qgis.MessageLevel.Info)
     try:
         profiler.iface.messageBar().pushMessage(LOG_TAG, message, level=Qgis.MessageLevel.Info, duration=15)
-    except Exception:
+    except (AttributeError, RuntimeError):
         pass
     return paths
 

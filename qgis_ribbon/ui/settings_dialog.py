@@ -18,7 +18,7 @@ from ..kit import theme_tokens
 from ..core import shortcut_table as st
 from ..kit.i18n import tr
 from ..features.georef import session as georef_session
-from ..qgis_integration import layout_output, shortcut_source
+from ..qgis_integration import layout_output, shortcut_source, shortcut_xml
 from ..kit import lifetime
 from . import guide, keys
 from ..kit import theme
@@ -459,7 +459,7 @@ class KeyboardPage(QWidget):
             return 0
         try:
             items = shortcut_io.read_xml(path)
-        except st.XmlError as exc:
+        except shortcut_xml.XmlError as exc:
             QMessageBox.warning(self, title, str(exc))
             return 0
         names = {e.key.rsplit("/", 1)[-1]: e.key for e in table.all_entries}

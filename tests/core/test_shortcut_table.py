@@ -83,25 +83,6 @@ def test_changed_map_and_differences():
     assert st.differences(entries, st.changed_map(entries)) == []
 
 
-def test_xml_round_trip_and_qgis_files():
-    entries = [E("shortcuts/mActionSave", "Ctrl+S", label="Save & <close>", default="Ctrl+S"),
-               E("shortcuts/mActionX", "Ctrl+E", label="X")]
-    text = st.to_xml(entries, "de_DE")
-    assert text.startswith("<!DOCTYPE shortcuts>") and 'locale="de_DE"' in text
-    assert st.from_xml(text) == [("shortcuts/mActionSave", "Save & <close>", "Ctrl+S"),
-                                 ("shortcuts/mActionX", "X", "Ctrl+E")]
-    assert [k for k, _n, _s in st.from_xml(st.to_xml(entries, changed_only=True))] == ["shortcuts/mActionX"]
-    qgis = ('<?xml version="1.0"?>\n<!DOCTYPE shortcuts>\n<qgsshortcuts version="1.0" locale="de_DE">\n'
-            '    <action name="mActionSave" shortcut="Strg+Umschalt+S"/>\n'
-            '    <action name="kaputt" shortcut="Hyper+X"/>\n</qgsshortcuts>\n')
-    assert st.from_xml(qgis) == [("mActionSave", "mActionSave", "Ctrl+Shift+S")]
-    import pytest
-    with pytest.raises(st.XmlError):
-        st.from_xml("<andere/>")
-    with pytest.raises(st.XmlError):
-        st.from_xml("kein xml")
-
-
 def test_plan_import_frees_taken_keys_and_reports_unknown():
     entries = [E("s/a", "Ctrl+S"), E("s/b", ""), E("s/c", "F5")]
     changes, unknown = st.plan_import(entries, [("s/b", "B", "Ctrl+S"), ("s/z", "Zett", "F2"),

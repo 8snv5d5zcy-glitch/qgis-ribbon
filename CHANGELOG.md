@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.9.1 (2026-12-28)
+
+- Passes the security checks of the QGIS plugin repository again; no changes in behavior.
+
 ## 1.9.0 (2026-12-28)
 
 New
