@@ -4,7 +4,9 @@ QGIS Ribbon replaces the toolbars of [QGIS](https://qgis.org) with a fully custo
 
 *Deutsch: [siehe unten](#deutsch).*
 
-![QGIS with the ribbon](qgis_ribbon/help/images/en/window.jpg)
+![QGIS with the ribbon](screenshots/window.jpg)
+
+Jump to the [screenshots](#screenshots).
 
 ## Features
 
@@ -24,9 +26,21 @@ QGIS Ribbon replaces the toolbars of [QGIS](https://qgis.org) with a fully custo
 - **English and German** user interface, following the QGIS language, with a built-in illustrated **guide** (Help › Plugins › QGIS Ribbon Guide).
 - The ribbon only calls existing QGIS functions. The menu bar and panels stay unchanged. Deactivating the plugin, or **Classic QGIS Interface**, restores the QGIS toolbars and window layout exactly.
 
-| | |
+## Screenshots
+
+**Make it yours.** Own tabs, groups and colors, saved as arrangements. These five were built for different kinds of work:
+
+![Five ribbon arrangements: data preparation, CAD drafting, digitizing, cartography and spatial analysis](screenshots/five-setups.jpg)
+
+| Project start view | Map tabs |
 |---|---|
-| ![Customize Ribbon](qgis_ribbon/help/images/en/editor.png) | ![Dark mode](qgis_ribbon/help/images/en/dark_window.jpg) |
+| ![Project view with start page and recently opened projects](screenshots/project-view.jpg) | ![Several maps of one project as tabs](screenshots/map-tabs.jpg) |
+| **Layout tabs** | **Georeferencing in the map** |
+| ![All print layouts as tabs in one window](screenshots/layout-tabs.jpg) | ![Scanned map placed on an aerial photo, with swipe](screenshots/georeference.jpg) |
+| **Customize Ribbon** | **A CAD setup of your own** |
+| ![Ribbon editor with tabs, groups and commands](screenshots/customize.jpg) | ![Dark ribbon with a custom tab for circles and rectangles](screenshots/cad.jpg) |
+| **Digitizing** | **Attribute table** |
+| ![Capturing buildings on an aerial photo](screenshots/digitizing.jpg) | ![Attribute table docked below the map](screenshots/attribute-table.jpg) |
 
 ## Installation
 
@@ -97,7 +111,7 @@ Copyright (C) 2026 Paul Liecke
 
 This program is free software; you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation; either version 2 of the License, or (at your option) any later version. See [LICENSE](LICENSE).
 
-Screenshots show map data from [Natural Earth](https://www.naturalearthdata.com) (public domain). The basemaps offered in the ribbon have their own terms: basemap.de © GeoBasis-DE / BKG (CC BY 4.0), OpenTopoMap © OpenStreetMap contributors, SRTM, © OpenTopoMap (CC-BY-SA).
+Map data in the screenshots above: © GeoBasis-DE/LGB, [dl-de/by-2-0](https://www.govdata.de/dl-de/by-2-0) ([data.geobasis-bb.de](https://data.geobasis-bb.de)); Bayerische Vermessungsverwaltung, [geodaten.bayern.de](https://geodaten.bayern.de), CC BY 4.0. The pictures in the guide show [Natural Earth](https://www.naturalearthdata.com) (public domain). The basemaps offered in the ribbon have their own terms: basemap.de © GeoBasis-DE / BKG (CC BY 4.0), OpenTopoMap © OpenStreetMap contributors, SRTM, © OpenTopoMap (CC-BY-SA).
 
 ---
 
