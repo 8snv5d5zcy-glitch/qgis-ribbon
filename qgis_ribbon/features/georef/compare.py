@@ -12,6 +12,12 @@ Bild der Karte ohne diese Layer über die Karte:
 Das Bild wird nur gerendert, solange ein Vergleich läuft: beim Start, nach
 jedem Neuzeichnen der Karte (Ausschnitt, Layer, Stil) und wenn ein anderer
 Layer gewählt wird. Laufende Renderaufträge werden beim Entladen abgebrochen.
+Wo es sicher ist, nutzt das Rendern den Zwischenspeicher der Karte: Layer, die
+die Karte schon gezeichnet hat (Hintergrund-WMS), kommen dann ohne Neuzeichnen.
+
+``SwipeDrag`` ist das Wischen mit gedrückter Maustaste allein. Es dient dem
+Werkzeug Wischen und dem Strg+Ziehen in den Werkzeugen des Georeferenzierens
+(``georef_session``).
 """
 
 from qgis.core import (QgsGroupLayer, QgsMapRendererParallelJob, QgsMapSettings, QgsPointXY, QgsRectangle,
@@ -19,7 +25,7 @@ from qgis.core import (QgsGroupLayer, QgsMapRendererParallelJob, QgsMapSettings,
 from qgis.gui import QgsMapCanvasItem, QgsMapTool
 from qgis.PyQt.QtCore import QObject, QRectF, Qt, QTimer, pyqtSignal
 
-from .signals import SignalHub
+from ...kit.signals import SignalHub
 
 FLICKER_KEY = "qgis_ribbon/flimmer_intervall"
 FLICKER_DEFAULT = 500
@@ -46,6 +52,32 @@ def layers_without(layers, hidden):
                 continue
         out.append(layer)
     return out
+
+
+def cache_safe(layers, hidden):
+    """Darf das Vergleichsbild den Zwischenspeicher der Karte nutzen?
+
+    Der Auftrag liest und schreibt dort Bilder je Layer und das Bild der
+    Beschriftungen. Je Layer ist das gleich, ob mit oder ohne die
+    ausgeblendeten Layer. Die Beschriftungen aber nicht: Beschriftet ein
+    ausgeblendeter Layer (oder zeichnet er Diagramme), bliebe sonst ein Bild
+    ohne seine Beschriftung für die Karte im Speicher. Ebenso wenig, wenn eine
+    Gruppenebene in ihre Layer zerlegt wird (``layers_without``).
+    """
+    if any(_labels(layer) for layer in hidden):
+        return False
+    ids = {layer.id() for layer in layers}
+    return all(layer.id() in ids for layer in layers_without(layers, {layer.id() for layer in hidden}))
+
+
+def _labels(layer):
+    if isinstance(layer, QgsGroupLayer):
+        return any(_labels(child) for child in layer.childLayers())
+    for name in ("labelsEnabled", "diagramsEnabled"):
+        method = getattr(layer, name, None)
+        if method is not None and method():
+            return True
+    return False
 
 
 def clip_rect(width, height, orientation, position, hide_before):
@@ -129,7 +161,7 @@ class Comparison(QObject):
         self._hub = SignalHub()
         self._hub.connect(canvas, "mapCanvasRefreshed", self._render)
         if layers is not None:
-            layers.subscribe(self._on_target)
+            layers.subscribe(self.targets_changed)
 
     # Einstellung
     def _store(self):
@@ -166,6 +198,8 @@ class Comparison(QObject):
             self._idle()
 
     def set_edge(self, edge):
+        if edge is not None:
+            self._overlay()     # Kante schon merken, auch wenn das Bild noch gerendert wird
         if self.overlay is not None:
             self.overlay.edge = edge
             self.overlay.update()
@@ -173,6 +207,7 @@ class Comparison(QObject):
     def start_flicker(self):
         if not self._targets():
             return False
+        self._timer.setInterval(self.interval())    # Takt ist eine gemeinsame Einstellung
         self.flickering = True
         self._render()
         self._timer.start()
@@ -195,7 +230,8 @@ class Comparison(QObject):
         overlay.full = not overlay.full
         overlay.update()
 
-    def _on_target(self, *_args):
+    def targets_changed(self, *_args):
+        """Ziel-Layer anders (anderer Layer gewählt, Sitzung beendet): neu rendern oder aufhören."""
         if not self.active():
             return
         if self.flickering and not self._targets():
@@ -217,12 +253,17 @@ class Comparison(QObject):
     def _render(self, *_args):
         if not self.active():
             return
-        hidden = {layer.id() for layer in self._targets()}
+        targets = self._targets()
+        hidden = {layer.id() for layer in targets}
         settings = QgsMapSettings(self.canvas.mapSettings())
-        settings.setLayers(layers_without(settings.layers(), hidden))
+        layers = settings.layers()
+        settings.setLayers(layers_without(layers, hidden))
         for job, _settings in self._jobs:
             job.cancelWithoutBlocking()
         job = QgsMapRendererParallelJob(settings)
+        cache = self.canvas.cache()     # None, wenn das Zwischenspeichern in QGIS aus ist
+        if cache is not None and cache_safe(layers, targets):
+            job.setCache(cache)
         job.finished.connect(self._rendered)
         self._jobs.append((job, settings))
         job.start()
@@ -242,7 +283,7 @@ class Comparison(QObject):
         self.flickering = False
         self._timer.stop()
         if self._layers is not None:
-            self._layers.unsubscribe(self._on_target)
+            self._layers.unsubscribe(self.targets_changed)
         self._hub.disconnect_all()
         while self._jobs:
             job, _settings = self._jobs.pop()
@@ -255,31 +296,26 @@ class Comparison(QObject):
             self.overlay = None
 
 
-class SwipeTool(QgsMapTool):
-    """Kartenwerkzeug Wischen: Ziehen mit gedrückter linker Maustaste."""
+class SwipeDrag(object):
+    """Ein Wischzug: Drücken merkt den Punkt, Ziehen legt die Kante, Loslassen nimmt sie weg.
 
-    def __init__(self, canvas, comparison):
-        QgsMapTool.__init__(self, canvas)
+    Die Richtung der Kante steht fest, sobald die Maus ``DRAG_THRESHOLD``
+    Bildpunkte weit gezogen ist: waagerecht gezogen ergibt eine senkrechte Kante.
+    """
+
+    def __init__(self, comparison):
         self.comparison = comparison
         self._start = None
         self._orientation = None
-        self.setCursor(Qt.CursorShape.SizeAllCursor)
 
-    def activate(self):
-        QgsMapTool.activate(self)
-        self.comparison.set_swipe(True)
+    def active(self):
+        return self._start is not None
 
-    def deactivate(self):
-        self._start = None
-        self.comparison.set_swipe(False)
-        QgsMapTool.deactivate(self)
+    def press(self, event):
+        self._start = event.pixelPoint()
+        self._orientation = None
 
-    def canvasPressEvent(self, event):  # noqa: N802 (Qt)
-        if event.button() == Qt.MouseButton.LeftButton:
-            self._start = event.pixelPoint()
-            self._orientation = None
-
-    def canvasMoveEvent(self, event):  # noqa: N802 (Qt)
+    def move(self, event):
         if self._start is None:
             return
         pos = event.pixelPoint()
@@ -291,18 +327,46 @@ class SwipeTool(QgsMapTool):
         hide_before = dx > 0 if self._orientation == "v" else dy > 0
         self.comparison.set_edge((self._orientation, QgsPointXY(event.mapPoint()), hide_before))
 
+    def stop(self):
+        self._start = None
+        self.comparison.set_edge(None)
+
+
+class SwipeTool(QgsMapTool):
+    """Kartenwerkzeug Wischen: Ziehen mit gedrückter linker Maustaste."""
+
+    def __init__(self, canvas, comparison):
+        QgsMapTool.__init__(self, canvas)
+        self.comparison = comparison
+        self.drag = SwipeDrag(comparison)
+        self.setCursor(Qt.CursorShape.SizeAllCursor)
+
+    def activate(self):
+        QgsMapTool.activate(self)
+        self.comparison.set_swipe(True)
+
+    def deactivate(self):
+        self.drag.stop()
+        self.comparison.set_swipe(False)
+        QgsMapTool.deactivate(self)
+
+    def canvasPressEvent(self, event):  # noqa: N802 (Qt)
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.drag.press(event)
+
+    def canvasMoveEvent(self, event):  # noqa: N802 (Qt)
+        self.drag.move(event)
+
     def canvasReleaseEvent(self, event):  # noqa: N802 (Qt)
         if event.button() == Qt.MouseButton.LeftButton:
-            self._start = None
-            self.comparison.set_edge(None)
+            self.drag.stop()
 
     def keyPressEvent(self, event):  # noqa: N802 (Qt)
         if event.key() == Qt.Key.Key_Escape:
-            self._start = None
-            self.comparison.set_edge(None)
+            self.drag.stop()
 
     def close(self):
-        self.comparison = _Inert()
+        self.comparison = self.drag.comparison = _Inert()
 
 
 class _Inert(object):

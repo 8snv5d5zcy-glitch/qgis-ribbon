@@ -24,7 +24,7 @@ The lower part of the button (**QGIS Georeferencer**) opens the QGIS georeferenc
 Group **Prepare**:
 
 - **Fit to Display** centres the image in the map view.
-- **Move Image**, **Scale Image** and **Rotate Image** are map tools: dragging with the mouse shows the image in its new position right away. Scaling keeps the aspect ratio; hold Shift to scale freely. When rotating, Ctrl snaps to 15° steps. Esc cancels the drag.
+- **Move Image**, **Scale Image** and **Rotate Image** are map tools: dragging with the mouse shows the image in its new position right away. Scaling keeps the aspect ratio; hold Shift to scale freely. When rotating, Ctrl snaps to 15° steps. Esc cancels the drag. In Move and Scale, Ctrl+drag wipes the image away for comparison (see Compare).
 - **Rotate Left 90°**, **Rotate Right 90°**, **Flip Horizontally** and **Flip Vertically** turn or mirror the image around its centre.
 
 As soon as there are control points, the ribbon computes the position from them; the tools for fitting by hand are then disabled.
@@ -37,7 +37,7 @@ Group **Control Points**:
 2. Click on a spot in the image (a blue cross marks it).
 3. Click on the same spot in the map. QGIS snapping applies; a red circle marks the target.
 
-Right-click or Esc discards a half-set point. After each point the ribbon recomputes the position and shows the image there right away.
+Right-click or Esc discards a half-set point. If the target is hidden under the image, Ctrl+drag wipes the image away; the half-set point stays and the next click sets the target. After each point the ribbon recomputes the position and shows the image there right away.
 
 **Control Point Table** shows or hides the **Control Points** panel on the right of the window:
 
@@ -65,9 +65,20 @@ The **Transformation** list sets how the position is computed from the control p
 
 Entries that still lack points are greyed out; the tooltip names how many are missing. Polynomials, Thin Plate Spline and Projective are shown through a warped image; with large images this takes a moment longer.
 
-## Display and history
+## Display and compare
 
 - **Show Image** hides and shows the image, **Opacity** makes it translucent so the map below shows through.
+- **Swipe**: drag across the map with the mouse button pressed. On one side of the edge the image is hidden and the map below shows; dragging sideways gives an upright edge. Swipe stays on until you choose another tool, such as **Add Control Point**. It always wipes the image, even when another layer is selected in the Layers panel.
+- **Flicker** hides and shows the image at an interval, handy to check whether lines match. The **Interval** field on the Appearance tab sets the interval for both.
+- **Ctrl+drag** also wipes in **Add Control Point**, **Move Image** and **Scale Image** without changing the tool. Pressing Ctrl alone already prepares the picture when the map has the focus.
+
+## Keyboard
+
+- **P** chooses **Add Control Point**, **W** chooses **Swipe** while a session runs. Change them like every QGIS shortcut under **Settings › Keyboard Shortcuts**; the tab Georeferencing on the page Keyboard of the ribbon settings shows the keys in effect and has a button that opens it. While a text field has the focus, the keys type text.
+- **Space** in the map (without moving the mouse) hides and shows the image. Holding Space and moving the mouse pans the map as usual in QGIS. The same tab offers: Off, Toggle the image (default) or Hide the image while pressed. The map needs the focus; a click into the map gives it.
+
+## History
+
 - **Undo** and **Redo** cover every step of the session: fitting, points, check boxes and transformation.
 
 ## Finish

@@ -40,7 +40,7 @@ from qgis.PyQt.QtCore import QObject, pyqtSignal
 from ..core import customization as cz
 from ..core import extensions as ext
 from ..core import quick_access
-from ..core.i18n import tr
+from ..kit.i18n import tr
 
 LOG_TAG = "QGIS Ribbon"
 FILE_SUFFIX = ".json"
@@ -57,6 +57,8 @@ class Arrangements(QObject):
         self.warnings = []   # Hinweise beim letzten Lesen der Anpassung
         self.full_base = None   # () -> Definition mit allen Werkzeugen (Editor), vom Plugin gesetzt
         self.partner = None     # LayoutArrangements des Layout-Fensters
+        self.shortcut_provider = None   # () -> geänderte Tastenkürzel {Schlüssel: Kürzel}, vom Plugin gesetzt
+        self.last_shortcuts = None      # Tastenkürzel der zuletzt übernommenen Anordnung (None = keine)
 
     def set_base(self, base):
         """Erweiterte Definition (Plugin-Aktionen, Werkzeuge) für den nächsten Aufbau."""
@@ -135,16 +137,25 @@ class Arrangements(QObject):
             arr.galleries[gallery_id] = list(ids)
         self.set_current(arr)
 
+    def set_own_items(self, own_id, ids):
+        """Einträge eines eigenen Dropdowns speichern (Rechtsklick im Ribbon)."""
+        arr = self.current()
+        cz.set_dropdown_ids(arr, self.base, ("own", own_id), ids)
+        self.set_current(arr)
+
     # Gespeicherte Anordnungen
     def part(self):
         """Anpassung dieses Fensters (``customization.window_part``)."""
         return cz.window_part(self.user.layout(), self.quick_ids(), self.user.keytips())
 
     def bundle(self, name=None):
-        """Aktuelle Anordnung als dict (Tabs, Gruppen, Galerien, Schnellzugriff, Kürzel, Layout-Fenster)."""
+        """Aktuelle Anordnung als dict (Tabs, Gruppen, Galerien, Schnellzugriff, Kürzel, Layout-Fenster und
+        die geänderten Tastenkürzel, wenn ``shortcut_provider`` gesetzt ist)."""
         part = self.part()
+        provider = getattr(self, "shortcut_provider", None)
         return cz.make_bundle(part["layout"], part["quick_access"], part["keytips"], name,
-                              self.partner.part() if self.partner is not None else None)
+                              self.partner.part() if self.partner is not None else None,
+                              provider() if provider is not None else None)
 
     def apply_bundle(self, data):
         """Anordnung übernehmen. Liefert Hinweise auf übergangene Einträge.
@@ -155,6 +166,8 @@ class Arrangements(QObject):
         warnings = self.apply_part(bundle)
         if self.partner is not None and bundle.layout_window is not None:
             warnings += self.partner.apply_part(bundle.layout_window)
+        # Tastenkürzel gelten in ganz QGIS: nicht hier übernehmen, die Oberfläche fragt (arrangement_menu)
+        self.last_shortcuts = bundle.shortcuts
         return warnings
 
     def apply_part(self, bundle):
@@ -228,7 +241,9 @@ class Arrangements(QObject):
 
     def is_standard(self):
         standard = cz.window_part() if self.partner is not None else None
-        return self.bundle() == cz.make_bundle(None, layout_window=standard)
+        current = self.bundle()
+        current.pop(cz.SHORTCUTS, None)        # Kürzel gehören QGIS, nicht zur Standardanordnung
+        return current == cz.make_bundle(None, layout_window=standard)
 
     def is_unsaved(self):
         """Angepasst, aber unter keinem Namen gespeichert (Laden würde die Anpassung verwerfen)."""
@@ -305,6 +320,14 @@ class LayoutArrangements(Arrangements):
 
     def apply_bundle(self, data):
         return self.main.apply_bundle(data)
+
+    @property
+    def last_shortcuts(self):
+        return self.main.last_shortcuts
+
+    @last_shortcuts.setter
+    def last_shortcuts(self, value):
+        pass                            # gehört dem Hauptfenster
 
     def names(self):
         return self.main.names()

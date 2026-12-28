@@ -1,6 +1,6 @@
 """Design „Kontur“ in Qt: Maße, aktuelle Farben, Stylesheets.
 
-Die Farben kommen aus den Tokens (``core.theme_tokens``, Datei
+Die Farben kommen aus den Tokens (``kit.theme_tokens``, Datei
 ``config/themes/kontur.yaml``). ``ThemeManager`` wählt Modus und Akzent nach
 den Einstellungen des Nutzers (automatisch wie QGIS, hell, dunkel), hält die
 aktuellen Tokens (``current()``) und meldet Wechsel über ``changed``. Im
@@ -22,7 +22,7 @@ from qgis.PyQt.QtCore import QDir, QObject, pyqtSignal
 from qgis.PyQt.QtGui import QColor, QPalette
 from qgis.PyQt.QtWidgets import QApplication
 
-from ..core import theme_tokens
+from . import theme_tokens
 from .qt_compat import PALETTE_CHANGE
 
 # Maße (Raster 4 px)
@@ -173,6 +173,7 @@ class ThemeManager(QObject):
     """Aktueller Modus und Akzent; ``changed`` nach jedem Wechsel."""
 
     changed = pyqtSignal()
+    paletteChanged = pyqtSignal()   # QGIS-Palette gewechselt, in jedem Modus (auch wenn ``changed`` ausbleibt)
 
     def __init__(self, user, parent=None, watch=None):
         QObject.__init__(self, parent)
@@ -228,6 +229,7 @@ class ThemeManager(QObject):
     def _on_palette(self, _palette=None):
         if self.settings()["mode"] == "auto" or self.high_contrast:
             self.refresh()
+        self.paletteChanged.emit()
 
     def eventFilter(self, obj, event):
         if event.type() == PALETTE_CHANGE and obj is self._watch:
@@ -281,6 +283,19 @@ def asset(name, token, tokens=None):
 
 
 # Stylesheets
+def scrollbar_qss(t, scope=""):
+    """Rollbalken: schmal, Griff in der Akzentfarbe (im Dunklen sonst kaum vom Grund zu unterscheiden)."""
+    s = (scope + " ") if scope else ""
+    return ("{s}QScrollBar:horizontal {{ height: 8px; background: transparent; margin: 0px; }} "
+            "{s}QScrollBar:vertical {{ width: 8px; background: transparent; margin: 0px; }} "
+            "{s}QScrollBar::handle {{ background: {a}; border-radius: 4px; min-width: 24px; min-height: 24px; }} "
+            "{s}QScrollBar::handle:hover, {s}QScrollBar::handle:pressed {{ background: {h}; }} "
+            "{s}QScrollBar::handle:disabled {{ background: {f}; }} "
+            "{s}QScrollBar::add-line, {s}QScrollBar::sub-line {{ width: 0px; height: 0px; }} "
+            "{s}QScrollBar::add-page, {s}QScrollBar::sub-page {{ background: transparent; }}").format(
+        s=s, a=css("acc", t), h=css("accT", t), f=css("faint", t))
+
+
 def widgets_qss(t, scope=""):
     """Eingabefelder, Listen, Kontrollkästchen, Regler, Bildlaufleisten, Menüs, Tooltips.
 
@@ -326,13 +341,7 @@ def widgets_qss(t, scope=""):
         "%sQSlider::sub-page:horizontal { background: %s; border-radius: 2px; }" % (s, c("acc")),
         ("%sQSlider::handle:horizontal { width: 12px; height: 12px; margin: -5px 0px; "
          "border-radius: 7px; background: %s; border: 2px solid %s; }") % (s, c("surf"), c("acc")),
-        ("{s}QScrollBar:horizontal {{ height: 8px; background: transparent; margin: 0px; }} "
-         "{s}QScrollBar:vertical {{ width: 8px; background: transparent; margin: 0px; }} "
-         "{s}QScrollBar::handle {{ background: {d}; border-radius: 4px; min-width: 24px; min-height: 24px; }} "
-         "{s}QScrollBar::handle:hover {{ background: {m}; }} "
-         "{s}QScrollBar::add-line, {s}QScrollBar::sub-line {{ width: 0px; height: 0px; }} "
-         "{s}QScrollBar::add-page, {s}QScrollBar::sub-page {{ background: transparent; }}").format(
-            s=s, d=c("bord"), m=c("muted")),
+        scrollbar_qss(t, scope),
         ("%sQMenu { background: %s; color: %s; border: 1px solid %s; padding: 4px; }"
          % (s, c("surf"), c("text"), c("bord"))),
         "%sQMenu::item { padding: 5px 22px 5px 8px; border-radius: 5px; background: transparent; }" % s,
@@ -388,6 +397,13 @@ def ribbon_qss(t):
          "padding: 4px 2px 0px 2px; }"),
         "#ribbon_split_bottom { border-top-left-radius: 0px; border-top-right-radius: 0px; padding: 0px 2px 2px 2px; }",
         'QToolButton[ribbon_tile="true"] { padding: 3px; }',
+        # Schriftart im Layout-Fenster: ein Feld wie die Auswahllisten, kein randloser Befehl
+        # Weiß auch im dunklen Design: die Vorschau zeigt die Textfarbe des Elements wie auf dem Blatt
+        ("QgsFontButton { background: white; border: 1px solid %s; border-radius: 6px; "
+         "padding: 5px 18px 0px 6px; }") % c("bord"),
+        "QgsFontButton:hover { background: white; border-color: %s; }" % c("muted"),
+        'QgsFontButton[light_text="true"], QgsFontButton[light_text="true"]:hover { background: dimgray; }',
+        "QgsFontButton::menu-arrow { image: url(%s); }" % asset("chevron_down", "faint", t),
         "#ribbon_group_label { color: %s; background: transparent; }" % c("muted"),
         # Scrollpfeile der Tableiste: eigener Platz und deckender Grund. Ohne das gelten die
         # allgemeinen QToolButton-Regeln (durchsichtig), die Pfeile sind kaum zu sehen und

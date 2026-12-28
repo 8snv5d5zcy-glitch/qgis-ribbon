@@ -99,3 +99,31 @@ def test_initial_state_with_active_layer(fake_iface, settings, layers):
     assert visible(plugin) == {"raster_darstellung"}
     plugin.unload()
     settle()
+
+
+def test_several_selected_layers_lock_single_layer_commands(fake_iface, settings, layers):
+    from qgis.core import QgsProject
+    from qgis.PyQt.QtCore import QItemSelectionModel
+    project = QgsProject.instance()
+    added = [l for l in (layers["vector"], layers["table"]) if project.mapLayer(l.id()) is None]
+    project.addMapLayers(added)
+    plugin = load(fake_iface, settings)
+    try:
+        fake_iface.set_active_layer(layers["vector"])
+        settle()
+        plugin.widget.select_tab("vektor_daten")
+        settle()
+        assert all(b.isEnabled() for b in felder_buttons(plugin))
+        view, root = fake_iface.layerTreeView(), project.layerTreeRoot()
+        for layer in (layers["vector"], layers["table"]):
+            view.selectionModel().select(view.node2index(root.findLayer(layer.id())),
+                                         QItemSelectionModel.SelectionFlag.Select)
+        settle()
+        assert felder_buttons(plugin) and not any(b.isEnabled() for b in felder_buttons(plugin))
+        view.selectionModel().clearSelection()
+        settle()
+        assert all(b.isEnabled() for b in felder_buttons(plugin))
+    finally:
+        plugin.unload()
+        settle()
+        project.removeMapLayers([l.id() for l in added])

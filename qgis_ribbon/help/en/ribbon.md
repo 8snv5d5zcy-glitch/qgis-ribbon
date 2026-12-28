@@ -14,7 +14,7 @@ The ribbon consists of the **header** (Quick Access Toolbar, tabs, command searc
 | Insert | Project, New Layers, Styles, Favorites |
 | Analysis | Geoprocessing, Tools |
 | View | Link, Windows, Accessibility, Navigation |
-| Edit | Clipboard, Editing, Snapping, Construction, Features, Selection, Tools, Elevation |
+| Edit | Clipboard, Editing, Snapping, Construction, Shapes, Features, Selection, Tools, Elevation |
 | Imagery | Align, Analysis |
 | Share | Package, Save As, Output |
 | Extensions | commands of installed plugins, see [Extensions](extensions.md) |
@@ -26,6 +26,8 @@ When you start editing a layer, the ribbon switches to the **Edit** tab. It does
 In **Editing**, **Edit**, **Save** and **Discard** act on the active layer only; editing stays on after saving or discarding. **Save All** and **Discard All** act on every layer being edited. QGIS asks before discarding.
 
 **Construction › Advanced Digitizing** turns the construction aids on or off (distance, angle, coordinates while digitizing). It is available while a tool that supports it is active, for example **Create** or **Modify**. The panel does not open with it; **Construction Panel** in the button's dropdown shows or hides the panel without switching the aids on or off.
+
+**Shapes** holds the QGIS shape tools: the dropdowns **Circle**, **Ellipse**, **Rectangle** and **Regular Polygon** with all their variants (for example *Circle from 3 Points* or *Rectangle from Extent*) and **Circular String by Radius**. The tools are available while **Create** runs on a line or polygon layer; choosing one switches the digitizing technique to shape. The dropdown shows the icon of the chosen shape. **Digitize with Segments** in the **Digitizing Technique** dropdown switches back to straight segments.
 
 **Snapping** shows the settings of the QGIS snapping toolbar one by one: **Snapping** turns snapping on or off, **Snapping Options** in its dropdown opens the whole toolbar. Next to it are **Mode** (active layer, all layers, advanced configuration), the **Snapping Type** dropdown with check marks for vertices, segments, areas, centroids, middle of segments and line endpoints (several at once) and **Tolerance** with its unit. The small icons switch tracing, self-snapping and snapping to intersections. The settings belong to the project; the ribbon shows changes made in the QGIS toolbar or by loading a project right away. With advanced configuration you set type and tolerance per layer in the snapping options; the fields in the ribbon are grey then.
 
@@ -39,6 +41,11 @@ Some tabs only appear when they fit the active layer in the Layers panel. They s
 - **Table** (layer without geometry): Data
 - **Raster Layer**, **Vector Tiles**, **Point Cloud**, **Mesh:** Appearance
 - **Group** (a group selected in the Layers panel): Appearance
+- **Attribute Table** (an attribute table was used last, as a window or docked): Attribute Table
+
+The **Attribute Table** tab appears as soon as an attribute table has the focus. The ribbon does not switch to it by itself; one click on the tab is enough. Its groups **Edit**, **Selection**, **Map**, **Fields** and **Filter** act on the table used last and its layer, not on the active layer in the Layers panel. A click into the map or the Layers panel hides the tab again.
+
+With several layers selected in the Layers panel, the commands that work on one layer only (layer properties, symbology, labeling, fields) are grayed out. Opening the attribute table and Edit stay available; QGIS applies them to all selected layers.
 
 ![Contextual tab Appearance of a vector layer](../images/en/contextual.png)
 
@@ -66,11 +73,21 @@ Commands that cannot be used at the moment (for example *Clear Selection* withou
 
 - **Large, medium and small buttons** run a command. Buttons that switch something on or off (for example a map tool) stay highlighted while active.
 - **Split buttons** have two parts: the upper or left part runs the main command, the arrow ▾ opens related commands.
-- **Menus** (label with ▾) open a list of commands.
+- **Menus** (label with ▾) open a list of commands. Menus with exactly one choice, such as **Snapping Type** or **Digitizing Technique** (Edit tab), show the icon of the current choice; it also follows changes made in QGIS itself.
 - **Galleries** show a selection of tools or styles (for example the geoprocessing tools in the Analysis tab). The arrow at the side shows all items. Which items appear can be changed, see [Customizing the ribbon](customize.md).
 - **Controls** such as fields for scale, opacity or font act directly on the active layer.
 - **Dialog launcher:** the small arrow ↘ in the lower right corner of a group opens the matching QGIS dialog with more settings.
 - **Tooltips** show the name, a description and the keyboard shortcut of a command.
+
+**Dropdown, menu or gallery?** All three have an arrow ▾; they differ in what a click on the button itself does:
+
+| Form | Click on the button | Arrow ▾ | Good for |
+|---|---|---|---|
+| **Dropdown** (split button) | runs the main command | list of further commands | one frequent command with rarely used relatives |
+| **Menu** | only opens the list | – (the whole button is the arrow) | several equal commands under a label of your own |
+| **Gallery** | opens a panel of tiles | – | many similar commands you recognize by their icon |
+
+You can also make all three from a button yourself in the editor, see [Custom dropdowns, menus and galleries](customize.md).
 
 When the window is narrow, groups on the right collapse into a single button. A click on it shows the group as a drop-down.
 
@@ -85,7 +102,7 @@ The small icons at the left of the header are the **Quick Access Toolbar**. Its 
 - **Order:** in the editor, see [Customizing the ribbon](customize.md).
 - **Restore Defaults** in the ▾ menu restores the shipped commands.
 
-The ▾ menu also contains the settings of the ribbon: KeyTips, minimizing, the editor, arrangements, appearance, hiding the QGIS menu bar, the classic QGIS interface and this guide. The same entries are in the right-click menu of the ribbon:
+The ▾ menu also contains **Minimize the Ribbon** and **Settings …**. The right-click menu of the ribbon offers Minimize the Ribbon, Customize Ribbon (the editor), Arrangements, Settings and this guide. **Settings …** opens the ribbon settings with the pages General, Appearance, Keyboard, Attribute Table, Map Tabs and Layout Window; pages that do not apply (for example in a layout window) are grayed out:
 
 ![Right-click menu of the ribbon](../images/en/context_menu.png)
 

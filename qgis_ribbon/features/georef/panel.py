@@ -11,10 +11,11 @@ from qgis.PyQt.QtCore import QObject, Qt, pyqtSignal
 from qgis.PyQt.QtWidgets import (QAbstractItemView, QDockWidget, QHBoxLayout, QHeaderView, QLabel,
                                  QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
-from ..core import georef
-from ..core.i18n import tr
-from ..qgis_integration import georef_session
-from ..qgis_integration.signals import SignalHub
+from . import core as georef
+from ...kit.i18n import tr
+from . import session as georef_session
+from ...kit import lifetime
+from ...kit.signals import SignalHub
 
 DOCK_NAME = "QgisRibbonGeorefPoints"
 
@@ -185,7 +186,7 @@ class PanelController(QObject):
         panel.visibilityChanged.disconnect(self.panelVisibility)
         self.iface.removeDockWidget(panel)
         panel.setParent(None)
-        panel.deleteLater()
+        lifetime.dispose(panel)
 
     def close(self):
         self.hub.disconnect_all()
@@ -206,7 +207,7 @@ def uninstall():
     global _CONTROLLER
     if _CONTROLLER is not None:
         _CONTROLLER.close()
-        _CONTROLLER.deleteLater()
+        lifetime.dispose(_CONTROLLER)
         _CONTROLLER = None
 
 
@@ -216,7 +217,7 @@ def controller():
 
 def georef_tabelle(env, command):
     """Bedienfeld Passpunkte zeigen oder verbergen (abgehakt, solange es zu sehen ist)."""
-    from ..qgis_integration.georef_commands import SessionAction
+    from .commands import SessionAction
 
     def visible(_session):
         ctl = controller()

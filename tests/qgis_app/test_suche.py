@@ -168,9 +168,10 @@ def test_ribbon_functions_are_searchable(make_plugin, monkeypatch):
     hit = next(e for e in w.search.results("anpassen") if e.label == "Ribbon anpassen")
     assert hit.path == search_box.RIBBON_PLACE and not hit.ribbon
     assert w.search.execute(hit) and opened == [1]
-    assert "Klassische QGIS-Oberfläche" in labels(w.search.results("klassische"))
-    design = [e for e in w.search.results("dunkel") if e.path.startswith(search_box.RIBBON_PLACE)]
-    assert design and search_box.PATH_SEP in design[0].path
+    # Seiten der Ribbon-Einstellungen einzeln (Untermenü, Pfad „Ribbon › Ribbon-Einstellungen“)
+    pages = [e for e in w.search.results("tastatur") if e.path.startswith(search_box.RIBBON_PLACE)]
+    assert pages and pages[0].label == "Tastatur" and search_box.PATH_SEP in pages[0].path
+    assert "Einstellungen" in labels(w.search.results("einstellungen")) or         "Einstellungen …" in labels(w.search.results("einstellungen"))
     # neu gelesen bei jedem Fokus: alte Aktionen verschwinden, keine doppelten Treffer
     w.search._refresh_functions()
     w.search._refresh_functions()
@@ -201,3 +202,58 @@ def test_columns_shorten_the_place_first():
     assert search_box.columns(100, 50, 250, 10) == (100, 50)
     assert search_box.columns(300, 50, 250, 10) == (250, 0)
     assert search_box.columns(100, 0, 250, 10) == (100, 0)
+
+
+def test_recently_used_commands_show_in_empty_search(make_plugin, monkeypatch):
+    from qgis_ribbon.ui.controls.buttons import ProxyAction
+    p = make_plugin()
+    w = p.widget
+    monkeypatch.setattr(type(w.ctx.resolver), "trigger", lambda self, cmd: None)   # nichts wirklich auslösen
+    monkeypatch.setattr(type(w), "open_customize_dialog", lambda self: None)
+    w.select_tab("karte")
+    settle()
+    proxies = [a for a in w.findChildren(ProxyAction) if a.isEnabled() and a.command.kind == "button"][:3]
+    assert len(proxies) == 3
+    for a in proxies:
+        a.trigger()                                   # Ribbon-Button (ProxyAction)
+    assert w.user.recent()[:3] == [a.command.id for a in reversed(proxies)]
+    hit = next(e for e in w.search.results("anpassen") if e.label == "Ribbon anpassen")
+    assert w.search.execute(hit)                       # Ribbon-Funktion aus der Suche
+    assert w.user.recent()[0].endswith("Ribbon anpassen")
+    search = w.search
+    search.setFocus()
+    search.show_recent()
+    try:
+        head = search.model.item(0)
+        assert head.text() == "Zuletzt verwendet" and head.data(search_box.ROLE_ENTRY) is None
+        popup = search.completer.popup()
+        rows = sum(popup.sizeHintForRow(r) for r in range(popup.model().rowCount()))
+        assert popup.height() >= rows                                   # alle Zeilen ohne Bildlauf
+        rows = [search.model.item(r).data(search_box.ROLE_ENTRY) for r in range(1, search.model.rowCount())]
+        assert [e.label for e in rows][0] == "Ribbon anpassen"
+        assert [e.ref[0].id for e in rows[1:]] == [a.command.id for a in reversed(proxies)]
+        search.update_results("zoom")                  # Tippen ersetzt die Liste durch Treffer
+        assert search.model.item(0).data(search_box.ROLE_ENTRY) is not None
+    finally:
+        search.completer.popup().hide()
+    # gelöschter Befehl und Höchstzahl
+    w.user.set_recent(["gibt_es_nicht"] + ["k%d" % i for i in range(20)])
+    assert search.recent() == []
+    w.remember("x")
+    assert len(w.user.recent()) == 8 and w.user.recent()[0] == "x"
+
+
+def test_activated_hit_runs_after_the_click_returns(make_plugin, monkeypatch):
+    """Bugliste 13: Ein Treffer mit Dialog darf nicht im Klick der Trefferliste laufen (Absturz im mouseReleaseEvent)."""
+    from qgis.PyQt.QtWidgets import QApplication
+    w = make_plugin().widget
+    opened = []
+    monkeypatch.setattr(type(w), "open_customize_dialog", lambda self: opened.append(1))
+    w.search.update_results("anpassen")
+    row = next(r for r in range(w.search.model.rowCount())
+               if w.search.model.item(r).data(search_box.ROLE_ENTRY) is not None
+               and w.search.model.item(r).data(search_box.ROLE_ENTRY).label == "Ribbon anpassen")
+    w.search._activated(w.search.model.index(row, 0))
+    assert opened == []                      # noch im Klick: nichts ausgeführt, Modell unberührt
+    QApplication.processEvents()
+    assert opened == [1]

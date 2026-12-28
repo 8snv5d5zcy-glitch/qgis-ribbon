@@ -29,7 +29,7 @@ from qgis.PyQt.QtCore import QTimer
 
 from . import kontext_ops
 from .context_state import current_group, watch_tree_selection
-from .signals import SignalHub
+from ..kit.signals import SignalHub
 
 # Signale des aktiven Layers, nach denen die Steuerelemente neu lesen.
 # Maßstabsbereich und Beschriftung haben kein eigenes Signal; Änderungen

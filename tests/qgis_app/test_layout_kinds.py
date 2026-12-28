@@ -18,7 +18,7 @@ from qgis.PyQt.QtWidgets import QMenu, QWidget
 from qgis_ribbon.core.conditions import Snapshot
 from qgis_ribbon.qgis_integration import custom_commands, layout_ops, layout_state
 from qgis_ribbon.qgis_integration.layout_state import LayoutSelection
-from qgis_ribbon.qgis_integration.signals import SignalHub
+from qgis_ribbon.kit.signals import SignalHub
 
 from test_designer_ribbon import FakeDesigner, designer, designer_iface, registry, ribbons, settle  # noqa: F401
 

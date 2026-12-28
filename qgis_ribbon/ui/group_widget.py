@@ -26,10 +26,12 @@ from qgis.PyQt.QtWidgets import (QFrame, QGridLayout, QHBoxLayout, QLabel, QSize
 
 from ..core import adaptive
 from ..core.model import CommandRef, Menu, Row, Split
-from . import icons, theme
+from ..kit import activation_guard, theme
+from . import icons
 from .controls import buttons
 from .controls.gallery import RibbonGallery, gallery_button
-from ..core.i18n import tr
+from ..kit.i18n import tr
+from ..kit import lifetime
 
 COLLAPSED = "collapsed"
 DROPDOWN = "dropdown"
@@ -142,7 +144,11 @@ class ElementView(object):
 
     def label(self):
         if isinstance(self.element, Split):
-            return self.element.display_label
+            # Beschriftung nach der Einstellung (QGIS-Name), sonst die der Definition
+            act = getattr(self.widget, "action", None)
+            if act is None and hasattr(self.widget, "defaultAction"):
+                act = self.widget.defaultAction()
+            return act.text() if act is not None else self.element.display_label
         if isinstance(self.element, Menu):
             return self.element.label
         if isinstance(self.element, CommandRef):
@@ -234,10 +240,15 @@ class GroupPopup(QFrame):
 
 
 class GroupWidget(QWidget):
-    def __init__(self, group, ctx, parent=None):
+    """``direct``: beim Verkleinern ohne Zwischenstufen gleich einklappen (Plugin-Gruppen im Tab
+    Erweiterungen: Plugin-Icons in 16 px sind kaum zu erkennen); Galerie-Kacheln gibt die Gruppe
+    trotzdem zuerst ab."""
+
+    def __init__(self, group, ctx, parent=None, direct=False):
         QWidget.__init__(self, parent)
         self.group = group
         self.ctx = ctx
+        self.direct = direct
         self.setObjectName("ribbon_group_" + group.id)
         self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Preferred)
         outer = QHBoxLayout(self)
@@ -313,15 +324,15 @@ class GroupWidget(QWidget):
                 break
             cur = nxt
             down.append(list(cur))
-        # 2. groß -> mittel, 3. mittel -> klein
-        for frm, to in (("large", "medium"), ("medium", "small")):
+        # 2. groß -> mittel, 3. mittel -> klein (nicht bei ``direct``: dort gleich eingeklappt)
+        for frm, to in () if self.direct else (("large", "medium"), ("medium", "small")):
             nxt = [to if v.kind in ("button", "split") and m == frm and to in v.smaller()
                    else m for v, m in zip(views, cur)]
             if nxt != cur:
                 cur = nxt
                 down.append(list(cur))
         # 4. Steuerelemente ohne Beschriftung
-        nxt = ["small" if v.kind == "control" else m for v, m in zip(views, cur)]
+        nxt = ["small" if v.kind == "control" and not self.direct else m for v, m in zip(views, cur)]
         if nxt != cur:
             cur = nxt
             down.append(list(cur))
@@ -453,7 +464,7 @@ class GroupWidget(QWidget):
                 while row.count():
                     row.takeAt(0)
                 row.setParent(None)
-                row.deleteLater()
+                lifetime.dispose(row)
         top_left = Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft
         for c, (kind, rows, _w) in enumerate(self._packed(modes, placed)):
             if kind == "col":
@@ -493,6 +504,8 @@ class GroupWidget(QWidget):
         btn.setFixedHeight(theme.CONTENT_HEIGHT + theme.GROUP_LABEL_HEIGHT)
         icon = next((v.first_icon() for v in self.views
                      if v.first_icon() is not None and not v.first_icon().isNull()), None)
+        if icon is None and self.direct:
+            icon = icons.motif_icon("erweiterungen_verwalten")
         if icon is not None:
             btn.setIcon(icon)
         btn.setText(theme.wrap_label(self.group.label) + " " + buttons.MENU_ARROW)
@@ -508,11 +521,12 @@ class GroupWidget(QWidget):
         pos = btn.mapToGlobal(QPoint(0, btn.height()))
         self.popup.adjustSize()
         self.popup.move(pos)
+        activation_guard.watch_buttons(self.popup)
         self.popup.show()
         self.popup.raise_()
         return True
 
-    def close_popup(self):
+    def close_popup(self, _command=None):
         try:
             if self.popup is not None and self.popup.isVisible():
                 self.popup.hide()

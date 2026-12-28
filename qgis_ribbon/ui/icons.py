@@ -25,7 +25,7 @@ from qgis.PyQt.QtSvg import QSvgRenderer
 
 from ..core import extensions as ext
 from ..core import icons as core_icons
-from . import theme
+from ..kit import theme
 
 _SET = None
 _FAILED = False

@@ -17,7 +17,7 @@ from qgis_ribbon.qgis_integration.action_resolver import ActionResolver
 from qgis_ribbon.qgis_integration.custom_commands import CommandEnv
 from qgis_ribbon.qgis_integration.layer_watch import LayerWatch
 from qgis_ribbon.qgis_integration.map_tools import SelectByLineTool, select_by_line
-from qgis_ribbon.qgis_integration.signals import SignalHub
+from qgis_ribbon.kit.signals import SignalHub
 from qgis_ribbon.ui import dialog_commands, domain_dialog
 from qgis_ribbon.ui.controls import custom as custom_controls
 from qgis_ribbon.ui.controls.gallery import COMPACT_TILE_WIDTH, TILE_WIDTH, RibbonGallery

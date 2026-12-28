@@ -17,7 +17,8 @@ import os
 from qgis.PyQt.QtWidgets import QFileDialog, QInputDialog, QLineEdit, QMessageBox
 
 from ..core.customization import BundleError
-from ..core.i18n import tr
+from ..kit.i18n import tr
+from . import shortcut_io
 
 TITLE = tr("Arrangements")
 TEXT_SAVE = tr("Save Current Arrangement As …")
@@ -130,6 +131,7 @@ def load(rw, name):
     if rw.arrangements.active_name() == name or not _may_discard(rw, title):
         return False
     _report(rw, title, rw.arrangements.load(name))
+    shortcut_io.offer_arrangement_shortcuts(rw)
     return True
 
 
@@ -189,6 +191,7 @@ def import_file(rw):
         inform(rw.window(), title, tr("Not a ribbon arrangement: %s") % exc, warning=True)
         return None
     _report(rw, tr("Arrangement “%s” loaded") % name, warnings)
+    shortcut_io.offer_arrangement_shortcuts(rw)
     return name
 
 

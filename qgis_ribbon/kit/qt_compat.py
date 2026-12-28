@@ -4,6 +4,7 @@
 der wenigen Brücken (Gegenstück für die Oberfläche: ``ui/qt_compat.py``).
 """
 from qgis.core import Qgis
+from qgis.PyQt.QtCore import QEvent
 
 try:
     from qgis.PyQt.QtGui import QUndoCommand      # Qt6
@@ -32,3 +33,6 @@ def set_legend_auto_update(item, on):
         item.setSyncMode(Qgis.LegendSyncMode.AllProjectLayers if on else Qgis.LegendSyncMode.Manual)
     else:
         item.setAutoUpdateModel(bool(on))
+
+
+PALETTE_CHANGE = QEvent.Type.ApplicationPaletteChange   # Palette der Anwendung geändert (Qt5 und Qt6 gleich)

@@ -1,5 +1,5 @@
 # Design „Kontur“: Farbtokens für Hell und Dunkel.
-# Gelesen und geprüft von qgis_ribbon/core/theme_tokens.py (Pflicht-Tokens,
+# Gelesen und geprüft von qgis_ribbon/kit/theme_tokens.py (Pflicht-Tokens,
 # Hex-Format, Kontrast ≥ 4,5:1 für Text auf seiner Fläche).
 # Farben als #RRGGBB, Schatten als #RRGGBBAA (mit Deckkraft).
 

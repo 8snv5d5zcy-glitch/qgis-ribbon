@@ -3,18 +3,19 @@
 Kleine Buttons für die Befehle der Leiste (Standard aus der Definition oder
 Anpassung des Nutzers, ``core.quick_access``). Sie spiegeln die QGIS-Aktionen
 wie alle Ribbon-Buttons. Der Pfeil am Ende öffnet ein Menü zum Anpassen:
-Einträge abwählen, Standard wiederherstellen, Kürzel anpassen, Ribbon minimieren,
-dazu die Einträge zum Anpassen des Ribbons (``extend_menu``).
+Einträge abwählen, Standard wiederherstellen, Ribbon minimieren, dazu „Einstellungen …“
+(``extend_menu``).
 Hinzufügen geht per Rechtsklick auf einen Button im Ribbon.
 """
 
 from qgis.PyQt.QtCore import Qt, pyqtSignal
 from qgis.PyQt.QtWidgets import QHBoxLayout, QMenu, QToolButton, QWidget
 
+from ..kit import activation_guard
 from . import icons
 from .controls.buttons import MENU_ARROW, command_button
-from ..core.i18n import tr
-from .qt_compat import APP_FILTER
+from ..kit.i18n import tr
+from ..kit import lifetime
 
 CUSTOMIZE_TEXT = tr("Customize Quick Access Toolbar")
 
@@ -23,7 +24,6 @@ class QuickAccessBar(QWidget):
     removeRequested = pyqtSignal(object)   # Command
     resetRequested = pyqtSignal()
     minimizeToggled = pyqtSignal()
-    keytipsRequested = pyqtSignal()
 
     def __init__(self, ctx, parent=None):
         QWidget.__init__(self, parent)
@@ -59,7 +59,7 @@ class QuickAccessBar(QWidget):
             if btn.defaultAction() is not None:
                 self._ctx.unregister(btn.defaultAction())
             btn.setParent(None)
-            btn.deleteLater()
+            lifetime.dispose(btn)
         self.buttons = []
         self.commands = tuple(commands)
         for i, cmd in enumerate(self.commands):
@@ -67,11 +67,12 @@ class QuickAccessBar(QWidget):
             btn.setObjectName("ribbon_qat_" + cmd.id)
             self._lay.insertWidget(i, btn)
             self.buttons.append(btn)
+        activation_guard.watch_buttons(self)
 
     def _fill_menu(self):
         # Untermenüs vom letzten Öffnen (Anordnungen) löschen; clear() entfernt nur die Aktionen
         for sub in self.menu.findChildren(QMenu, options=Qt.FindChildOption.FindDirectChildrenOnly):
-            sub.deleteLater()
+            lifetime.dispose(sub)
         self.menu.clear()
         title = self.menu.addAction(CUSTOMIZE_TEXT)
         title.setEnabled(False)
@@ -86,10 +87,7 @@ class QuickAccessBar(QWidget):
         hint.setEnabled(False)
         self.menu.addAction(tr("Restore Defaults"), self.resetRequested.emit)
         self.menu.addSeparator()
-        if APP_FILTER:   # sonst keine KeyTips (macOS mit QGIS 3)
-            self.menu.addAction(tr("Customize KeyTips …"), self.keytipsRequested.emit)
         self.menu.addAction(tr("Pin the Ribbon") if self.minimized else tr("Minimize the Ribbon"),
                             self.minimizeToggled.emit)
         if self.extend_menu is not None:
-            self.menu.addSeparator()
             self.extend_menu(self.menu)

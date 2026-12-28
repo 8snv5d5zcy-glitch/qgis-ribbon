@@ -72,13 +72,15 @@ import re
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Set
 
-from .model import (SIZES, Command, CommandRef, Group, Menu, Ribbon, Row, Split, SubMenu, Tab)
-from .i18n import tr
+from .model import (SIZES, Command, CommandRef, Gallery, Group, Menu, Ribbon, Row, Source, Split, SubMenu,
+                    Tab)
+from ..kit.i18n import tr
 
 FORMAT = "qgis_ribbon_anordnung"
 VERSION = 5
 READ_VERSIONS = (1, 2, 3, 4, 5)
 LAYOUT_WINDOW = "layout_window"   # Teil einer Anordnung für das Layout-Fenster (ab Format 5)
+SHORTCUTS = "shortcuts"   # Tastenkürzel des Hauptfensters, die vom Standard abweichen {Schlüssel: Kürzel} (optional)
 CUSTOM_TAB_PREFIX = "eigener_tab_"
 CUSTOM_GROUP_PREFIX = "eigene_gruppe_"
 NEW_TAB_LABEL = tr("New Tab")
@@ -87,20 +89,51 @@ ID_PATTERN = re.compile(r"^[a-z][a-z0-9_]*$")
 SIZE_LABELS = {"large": tr("large"), "medium": tr("medium"), "small": tr("small")}
 
 
+# Eigene Dropdowns aus dem Editor (``OwnDropdown``)
+OWN_FORMS = ("split", "menu", "gallery")
+OWN_KEY_PREFIX = "own:"
+OWN_GALLERY_PREFIX = "eigene_galerie_"   # ID des Galerie-Befehls eines eigenen Dropdowns
+OWN_GALLERY_SOURCE = "ribbon.eigene_galerie"
+OWN_ICON_PREFIX = "cmd:"                 # Menu.icon eines eigenen Menüs: Icon dieses Eintrags
+OWN_COLUMNS = (2, 3, 4, 5, 6)
+
+
 class BundleError(Exception):
     """Datei ist keine lesbare Anordnung (falsches Format, falsche Version)."""
 
 
 @dataclass
+class OwnDropdown:
+    """Eigenes Dropdown aus dem Editor; es steht im Gruppeneintrag selbst (``ItemEntry.own``).
+
+    ``form``: ``split`` (``command`` ist der Hauptbefehl, ``items`` die Liste darunter), ``menu``
+    (eigene Beschriftung und eigenes Icon, nur die Liste) oder ``gallery`` (Kacheln im Dropdown mit
+    ``columns`` Spalten). ``icon``: Eintrag, dessen Icon Menü oder Galerie zeigen (None = erster Eintrag).
+    ``id`` ist in der Anordnung eindeutig (``new_own_id``).
+    """
+
+    id: str
+    form: str = "split"
+    items: List[str] = field(default_factory=list)
+    command: Optional[str] = None
+    label: str = ""
+    icon: Optional[str] = None
+    columns: int = 4
+
+
+@dataclass
 class ItemEntry:
-    """Eintrag einer Gruppe: ein Befehl oder eine Einheit der Definition (``element``)."""
+    """Eintrag einer Gruppe: ein Befehl, eine Einheit der Definition (``element``) oder ein eigenes Dropdown."""
 
     command: Optional[str] = None
     size: Optional[str] = "large"   # None bei Zeilen (keine Größe)
     element: Optional[str] = None   # Schlüssel (``element_key``) statt eines Befehls
+    own: Optional[OwnDropdown] = None
 
     @property
     def key(self):
+        if self.own is not None:
+            return OWN_KEY_PREFIX + self.own.id
         return self.element if self.element is not None else "command:%s" % self.command
 
 
@@ -292,7 +325,9 @@ def set_menu_ids(arr, base, key, ids):
 
 
 def dropdown_of(base, item):
-    """Anpassbares Dropdown eines Eintrags: ("gallery", ID), ("menu", Schlüssel) oder None."""
+    """Anpassbares Dropdown eines Eintrags: ("gallery", ID), ("menu", Schlüssel), ("own", ID) oder None."""
+    if item.own is not None:
+        return ("own", item.own.id)
     element = item_element(base, item)
     gid = gallery_of(element)
     if gid is not None:
@@ -304,12 +339,162 @@ def dropdown_of(base, item):
 
 def dropdown_ids(arr, base, target):
     kind, key = target
+    if kind == "own":
+        found = find_own(arr, key)
+        return list(found[1].own.items) if found is not None else []
     return gallery_ids(arr, base, key) if kind == "gallery" else menu_ids(arr, base, key)
 
 
 def dropdown_allowed(base, target, command):
     kind, key = target
-    return gallery_item_allowed(command) if kind == "gallery" else menu_item_allowed(base, key, command)
+    if kind in ("gallery", "own"):
+        return gallery_item_allowed(command)
+    return menu_item_allowed(base, key, command)
+
+
+def set_dropdown_ids(arr, base, target, ids):
+    """Einträge eines Dropdowns setzen (Galerie, Split/Menü der Definition oder eigenes Dropdown)."""
+    kind, key = target
+    if kind == "own":
+        found = find_own(arr, key)
+        if found is None:
+            raise KeyError(key)
+        own = found[1].own
+        own.items = [c for c in (ids or []) if c != own.command]
+    elif kind == "gallery":
+        set_gallery_ids(arr, base, key, ids)
+    else:
+        set_menu_ids(arr, base, key, ids)
+
+
+# Eigene Dropdowns
+def iter_own(arr):
+    """(Tab, Gruppe, Eintrag) für jedes eigene Dropdown der Anordnung."""
+    for t in arr.tabs:
+        for g in t.groups:
+            for item in g.items or ():
+                if item.own is not None:
+                    yield t, g, item
+
+
+def find_own(arr, own_id):
+    """(Gruppe, Eintrag) des eigenen Dropdowns ``own_id`` oder None."""
+    for _t, g, item in iter_own(arr):
+        if item.own.id == own_id:
+            return g, item
+    return None
+
+
+def new_own_id(arr, taken=None):
+    taken = set(taken or ()) | {item.own.id for _t, _g, item in iter_own(arr)}
+    n = 1
+    while str(n) in taken:
+        n += 1
+    return str(n)
+
+
+def own_label(base, own):
+    """Beschriftung eines eigenen Dropdowns (Split: Hauptbefehl, sonst eigene oder erster Eintrag)."""
+    if own.form == "split":
+        cmd = base.commands.get(own.command)
+        return cmd.label if cmd is not None else own.command or ""
+    if own.label:
+        return own.label
+    first = next((base.commands[c] for c in own.items if c in base.commands), None)
+    return first.label if first is not None else ""
+
+
+def own_icon(base, own):
+    """Befehl, dessen Icon Menü oder Galerie zeigen: gewählter Eintrag, sonst der erste."""
+    ids = [c for c in own.items if c in base.commands]
+    if own.icon in ids:
+        return own.icon
+    return ids[0] if ids else None
+
+
+def own_element(base, own, size):
+    """Element des Ribbons für ein eigenes Dropdown; None, wenn nichts davon mehr da ist.
+
+    Ein Split ohne Einträge ist ein einfacher Button, Menü und Galerie ohne Einträge fallen weg.
+    """
+    size = size if size in SIZES else "large"
+    items = tuple(base.commands[c] for c in own.items if c in base.commands and c != own.command)
+    if own.form == "split":
+        main = base.commands.get(own.command)
+        if main is None:
+            return None
+        return Split(command=main, items=items, size=size) if items else CommandRef(main, size)
+    if not items:
+        return None
+    icon = own_icon(base, own)
+    label = own_label(base, own)
+    if own.form == "gallery":
+        cmd = Command(id=OWN_GALLERY_PREFIX + own.id, label=label,
+                      source=Source("custom", {"id": OWN_GALLERY_SOURCE, "icon_from": icon}),
+                      kind="control", gallery=Gallery(items=items, display="dropdown", columns=max(1, own.columns)))
+        return CommandRef(cmd, size)
+    return Menu(label=label, items=items, size=size, icon=OWN_ICON_PREFIX + icon, key=OWN_KEY_PREFIX + own.id)
+
+
+def _read_own(raw, base, taken, warn=None):
+    """Eigenes Dropdown aus der gespeicherten Form; None, wenn es unbrauchbar ist.
+
+    ``warn``: meldet Einträge, die es nicht mehr gibt.
+    """
+    if not isinstance(raw, dict) or raw.get("form") not in OWN_FORMS:
+        return None
+    own_id = raw.get("id")
+    if not isinstance(own_id, str) or not own_id or own_id in taken:
+        n = 1
+        while str(n) in taken:
+            n += 1
+        own_id = str(n)
+    taken.add(own_id)
+    items = []
+    for cid in raw.get("items") or []:
+        cmd = base.commands.get(cid) if isinstance(cid, str) else None
+        if cmd is None or not gallery_item_allowed(cmd):
+            if warn is not None:
+                warn(tr("Dropdown item %r no longer exists") % (cid,))
+        elif cid not in items:
+            items.append(cid)
+    command = raw.get("command") if isinstance(raw.get("command"), str) else None
+    if raw["form"] == "split" and command not in base.commands:
+        return None
+    label = raw.get("label").strip() if isinstance(raw.get("label"), str) else ""
+    icon = raw.get("icon") if isinstance(raw.get("icon"), str) else None
+    columns = raw.get("columns") if isinstance(raw.get("columns"), int) else 4
+    own = OwnDropdown(id=own_id, form=raw["form"], items=[c for c in items if c != command],
+                      command=command if raw["form"] == "split" else None, label=label, icon=icon,
+                      columns=max(1, min(columns, 12)))
+    if own.form != "split" and not own.items:
+        return None
+    return own
+
+
+def _own_dict(own):
+    out = {"id": own.id, "form": own.form, "items": list(own.items)}
+    if own.form == "split":
+        out["command"] = own.command
+    else:
+        if own.label:
+            out["label"] = own.label
+        if own.icon:
+            out["icon"] = own.icon
+        if own.form == "gallery":
+            out["columns"] = own.columns
+    return out
+
+
+def own_commands(base, arr):
+    """Galerie-Befehle der eigenen Galerien: ID -> Command (für Suche und Auflösen)."""
+    out = {}
+    for _t, _g, item in iter_own(arr):
+        if item.own.form == "gallery":
+            element = own_element(base, item.own, item.size)
+            if element is not None:
+                out[element.command.id] = element.command
+    return out
 
 
 def effective_element(base, arr, element, key=None):
@@ -451,6 +636,8 @@ def normalize(base, group):
 
 def item_element(base, item):
     """Element des wirksamen Ribbons für einen Eintrag; None, wenn es fehlt."""
+    if item.own is not None:
+        return own_element(base, item.own, item.size)
     if item.element is None:
         cmd = base.commands.get(item.command)
         return CommandRef(cmd, item.size if item.size in SIZES else "large") if cmd else None
@@ -464,6 +651,8 @@ def item_element(base, item):
 
 def item_label(base, item):
     """Beschriftung eines Eintrags für Anzeigen und Meldungen."""
+    if item.own is not None:
+        return own_label(base, item.own) or item.key
     element = item_element(base, item)
     if isinstance(element, CommandRef):
         return element.command.label
@@ -499,6 +688,7 @@ class _Reader(object):
         self.std_groups = standard_groups(base)
         self.custom_ids = set()
         self.removed = set()
+        self.own_ids = set()
 
     def warn(self, text):
         self.warnings.append(text)
@@ -526,6 +716,13 @@ class _Reader(object):
             if not isinstance(raw, dict):
                 continue
             size = raw.get("size", "large")
+            if "own" in raw:
+                own = _read_own(raw["own"], self.base, self.own_ids, self.warn)
+                if own is None:
+                    self.warn(tr("Own dropdown in %s unreadable, skipped") % where)
+                    continue
+                out.append(ItemEntry(size=size if size in SIZES else "large", own=own))
+                continue
             if "element" in raw:
                 key = raw["element"]
                 element = element_of(self.base, key) if isinstance(key, str) else None
@@ -716,6 +913,8 @@ def from_dict(data, base):
 
 # Schreiben
 def _item_dict(item):
+    if item.own is not None:
+        return {"own": _own_dict(item.own), "size": item.size}
     if item.element is not None:
         out = {"element": item.element}
         if item.size is not None:
@@ -845,6 +1044,7 @@ def apply(base, arr):
     commands = dict(base.commands)
     replaced = _gallery_commands(base, arr)
     commands.update(replaced)
+    commands.update(own_commands(base, arr))
     std_groups = standard_groups(base)
     tabs = []
     for t in arr.tabs:
@@ -1103,11 +1303,13 @@ def window_part(layout=None, quick_access=None, keytips=None):
             "keytips": dict(sorted((keytips or {}).items()))}
 
 
-def make_bundle(layout, quick_access=None, keytips=None, name=None, layout_window=None):
+def make_bundle(layout, quick_access=None, keytips=None, name=None, layout_window=None, shortcuts=None):
     """Anordnung zum Speichern oder Teilen: Anpassung, Schnellzugriff, eigene Kürzel.
 
     ``quick_access``: Liste der Befehls-IDs oder None (Standard der Definition).
     ``layout_window``: Anpassung des Layout-Fensters (``window_part``) oder None.
+    ``shortcuts``: Tastenkürzel, die vom Standard abweichen ({Schlüssel der QGIS-Einstellung: Kürzel}) oder None.
+    Sie gelten in ganz QGIS; beim Laden fragt der Ribbon, bevor er sie übernimmt.
     """
     data = {"format": FORMAT, "version": VERSION}
     if name:
@@ -1115,6 +1317,8 @@ def make_bundle(layout, quick_access=None, keytips=None, name=None, layout_windo
     data.update(window_part(layout, quick_access, keytips))
     if layout_window is not None:
         data[LAYOUT_WINDOW] = layout_window
+    if shortcuts is not None:
+        data[SHORTCUTS] = dict(sorted(shortcuts.items()))
     return data
 
 
@@ -1128,8 +1332,9 @@ def same_bundle(a, b):
         out = dict(data)
         out.pop("name", None)
         out.pop("version", None)
-        if LAYOUT_WINDOW not in a or LAYOUT_WINDOW not in b:
-            out.pop(LAYOUT_WINDOW, None)
+        for part in (LAYOUT_WINDOW, SHORTCUTS):
+            if part not in a or part not in b:
+                out.pop(part, None)
         return out
     return strip(a) == strip(b)
 
@@ -1141,6 +1346,7 @@ class Bundle:
     keytips: Dict[str, str]
     name: Optional[str] = None
     layout_window: Optional["Bundle"] = None
+    shortcuts: Optional[Dict[str, str]] = None
 
 
 def _read_part(data):
@@ -1164,4 +1370,6 @@ def read_bundle(data):
     bundle.name = data.get("name") if isinstance(data.get("name"), str) else None
     part = data.get(LAYOUT_WINDOW)
     bundle.layout_window = _read_part(part) if isinstance(part, dict) else None
+    keys = data.get(SHORTCUTS)
+    bundle.shortcuts = {str(k): str(v) for k, v in keys.items()} if isinstance(keys, dict) else None
     return bundle

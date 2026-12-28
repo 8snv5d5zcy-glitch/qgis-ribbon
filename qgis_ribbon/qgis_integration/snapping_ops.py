@@ -18,7 +18,7 @@ from qgis.core import Qgis, QgsProject, QgsSnappingConfig
 from qgis.gui import QgsDoubleSpinBox, QgsMapCanvasTracer
 from qgis.PyQt.QtWidgets import QMenu
 
-from ..core.i18n import tr
+from ..kit.i18n import tr
 
 # Signale des Projekts, auf die Einrast-Elemente hören (über den Hub)
 PROJECT_SIGNALS = ("snappingConfigChanged", "avoidIntersectionsModeChanged", "topologicalEditingChanged")

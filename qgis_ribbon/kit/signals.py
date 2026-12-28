@@ -162,6 +162,21 @@ class SignalHub(object):
         getattr(sender, name).connect(slot)
         self._connections.append((sender, name, slot))
 
+    def disconnect(self, sender, name, slot):
+        """Eine Verbindung trennen und vergessen (Sender schon gelöscht: nur vergessen)."""
+        for i, entry in enumerate(self._connections):
+            if entry[0] is sender and entry[1] == name and entry[2] == slot:
+                del self._connections[i]
+                break
+        else:
+            return
+        if sip.isdeleted(sender):
+            return
+        try:
+            getattr(sender, name).disconnect(slot)
+        except (TypeError, RuntimeError):
+            pass
+
     def disconnect_all(self):
         while self._connections:
             sender, name, slot = self._connections.pop()
@@ -172,6 +187,10 @@ class SignalHub(object):
             except (TypeError, RuntimeError):
                 # Bereits getrennt
                 pass
+
+    def prune(self):
+        """Einträge gelöschter Sender vergessen (Qt hat ihre Verbindungen schon getrennt)."""
+        self._connections = [entry for entry in self._connections if not sip.isdeleted(entry[0])]
 
     def __len__(self):
         return len(self._connections)

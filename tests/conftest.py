@@ -12,7 +12,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-from qgis_ribbon.core import i18n  # noqa: E402
+from qgis_ribbon.kit import i18n  # noqa
 
 i18n.set_language("de")
 

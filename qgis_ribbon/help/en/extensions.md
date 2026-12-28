@@ -16,6 +16,12 @@ The groups of the Extensions tab behave like all other groups: they can be hidde
 
 The layout window has this tab too, only when plugins put their own commands into its toolbars, see [Ribbon in the layout window](layout.md).
 
+## Fields from plugin toolbars
+
+If a plugin has a drop-down list (also for layers or fields) or a number field in its toolbar, the Extensions tab shows a matching field. A choice there reaches the plugin like a click in its toolbar, and when the plugin changes the value, the field in the ribbon follows. For other fields, such as a text field, there is the button **Show toolbar**: it shows the plugin's toolbar briefly below the button; a click elsewhere closes it again.
+
+When the window is narrow, the plugin groups collapse from the right directly into one large button with the plugin's icon; a click on it shows all commands of the group.
+
 ## Plugin commands in your own groups
 
 In the editor, the filter **Extensions (plugins)** lists all plugin commands. Drag them into any group or into the Quick Access Toolbar.

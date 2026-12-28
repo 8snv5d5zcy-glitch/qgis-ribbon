@@ -6,7 +6,7 @@ from qgis.PyQt.QtWidgets import QAction, QMenu, QToolBar, QWidget
 
 from qgis_ribbon.core import config_loader
 from qgis_ribbon.plugin import TOOLBAR_NAME, RibbonPlugin
-from qgis_ribbon.qgis_integration.signals import kept_wrappers
+from qgis_ribbon.kit.signals import kept_wrappers
 from qgis_ribbon.qgis_integration.toolbar_manager import SETTINGS_KEY, STATE_KEY
 
 
@@ -164,7 +164,7 @@ def test_shipped_icons_exist(qgis_app):
 @pytest.mark.parametrize("size", ["large", "medium", "small"])
 def test_sizes_have_fixed_heights(size):
     from qgis_ribbon.ui.controls.buttons import _base_button
-    from qgis_ribbon.ui import theme
+    from qgis_ribbon.kit import theme
     btn = _base_button(None, size)
     expected = theme.CONTENT_HEIGHT if size == "large" else theme.ROW_HEIGHT
     assert btn.maximumHeight() == expected

@@ -24,8 +24,8 @@ from qgis.core import (Qgis, QgsLayerTreeModelLegendNode, QgsLineSymbol, QgsMapL
                        QgsSymbolLayer, QgsUnitTypes, QgsVectorLayer)
 from qgis.PyQt.QtCore import QObject
 
-from ..core.i18n import tr
-from .qt_compat import QUndoCommand
+from ..kit.i18n import tr
+from ..kit.qt_compat import QUndoCommand
 
 ALL = "__alle__"           # Schlüssel „Alle Klassen“
 MERGE_ID = 0x51B0          # Kennung der Schritte, die sich zusammenfassen lassen
@@ -218,7 +218,7 @@ class StyleStep(QUndoCommand):
 
     def _write(self, style):
         style.writeToLayer(self.layer)
-        self.layer.triggerRepaint()
+        refresh(self.layer)
 
     def redo(self):
         if self._done:
@@ -228,6 +228,19 @@ class StyleStep(QUndoCommand):
 
     def undo(self):
         self._write(self.before)
+
+
+def refresh(layer):
+    """Karte und Layerliste nachziehen (Bugliste Nr. 4).
+
+    ``setLegendSymbolItem`` ändert den Renderer an Ort und Stelle, ohne dass
+    QGIS davon erfährt: Die Karte zeichnet mit ``triggerRepaint`` neu, die
+    Legende in der Layerliste aber erst mit ``legendChanged`` (wie das Farbrad
+    im Kontextmenü der Layerliste über ``refreshLayerSymbology``).
+    """
+    layer.triggerRepaint()
+    layer.emitStyleChanged()
+    layer.legendChanged.emit()
 
 
 def _style(layer):
@@ -252,8 +265,7 @@ def change(layer, key, edit, text, merge_key=None):
         sym = it.symbol().clone()
         new = edit(sym)
         renderer.setLegendSymbolItem(it.ruleKey(), new if new is not None else sym)
-    layer.triggerRepaint()
-    layer.emitStyleChanged()
+    refresh(layer)
     push(layer, StyleStep(layer, before, _style(layer), text, merge_key))
     return True
 

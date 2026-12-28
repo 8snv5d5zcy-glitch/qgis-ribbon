@@ -15,6 +15,35 @@ extensions:
 
 quick_access: ["neues_projekt", "projekt_oeffnen", "projekt_speichern", "rueckgaengig", "wiederholen", "erkunden", "hineinzoomen", "suchen"]
 
+backstage:
+  label: "Project"
+  pages:
+    - id: "start"
+      label: "Start"
+      kind: "start"
+      actions: ["neues_projekt", "neu_aus_vorlage", "projekt_oeffnen"]
+    - {id: "vorlagen", label: "Templates", kind: "templates"}
+    - id: "speichern"
+      label: "Save"
+      kind: "save"
+      actions: ["projekt_speichern", "projekt_speichern_als", "projekt_zuruecknehmen", "projekt_schliessen"]
+    - id: "eigenschaften"
+      label: "Properties"
+      kind: "properties"
+      actions: ["projekteigenschaften"]
+    - id: "ausgabe"
+      label: "Output"
+      kind: "actions"
+      actions: ["karte_als_pdf", "karte_exportieren", "projekt_als_dxf", "layoutverwaltung"]
+    - id: "einstellungen"
+      label: "Settings"
+      kind: "settings"
+      actions: ["optionen"]
+    - id: "info"
+      label: "Info"
+      kind: "info"
+      actions: ["qgis_hilfe"]
+
 tabs:
   - id: "karte"
     label: "Map"
@@ -53,6 +82,17 @@ tabs:
           - {command: "vektorlayer_hinzufuegen", size: "medium"}
           - {command: "xy_tabelle_zu_punkten", size: "medium"}
           - {command: "neuer_annotationslayer", size: "large"}
+      - id: "kartenthemen"
+        label: "Map Themes"
+        items:
+          - {command: "kartenthema_speichern", size: "large"}
+          - {command: "kartenthema_galerie", size: "large"}
+          - {command: "kartenthema_neu", size: "medium"}
+          - {command: "kartenthema_umbenennen", size: "medium"}
+          - {command: "kartenthema_loeschen", size: "medium"}
+          - {command: "kartenreiter_neu", size: "medium"}
+          - {command: "als_kartenansicht", size: "medium"}
+          - {command: "neue_kartenansicht", size: "medium"}
       - id: "auswahl"
         label: "Selection"
         launcher: "auswahloptionen"
@@ -204,6 +244,7 @@ tabs:
           - {command: "einrasten_modus", size: "medium"}
           - menu: "Snapping Type"
             key: "Einrasttyp"
+            icon_state: "checked"
             items: ["einrasten_stuetzpunkt", "einrasten_segment", "einrasten_flaeche", "einrasten_schwerpunkt", "einrasten_mittelpunkt", "einrasten_endpunkt"]
             size: "medium"
           - {command: "einrasten_toleranz", size: "medium"}
@@ -214,6 +255,35 @@ tabs:
           - split: "erweiterte_digitalisierung"
             items: ["konstruktionspanel"]
             size: "large"
+          - menu: "Digitizing Technique"
+            key: "Digitalisiertechnik"
+            icon_state: "checked"
+            items: ["digitalisieren_segment", "digitalisieren_kurve", "digitalisieren_laufend", "digitalisieren_form", "digitalisieren_bezier", "digitalisieren_nurbs"]
+            size: "medium"
+      - id: "formen"
+        label: "Shapes"
+        items:
+          - menu: "Circle"
+            key: "Kreis"
+            icon_state: "checked"
+            items: ["form_kreis_2_punkte", "form_kreis_3_punkte", "form_kreis_3_tangenten", "form_kreis_2_tangenten_punkt", "form_kreis_mittelpunkt"]
+            size: "medium"
+          - menu: "Ellipse"
+            key: "Ellipse"
+            icon_state: "checked"
+            items: ["form_ellipse_mittelpunkt_2_punkte", "form_ellipse_mittelpunkt_punkt", "form_ellipse_ausdehnung", "form_ellipse_brennpunkte"]
+            size: "medium"
+          - menu: "Rectangle"
+            key: "Rechteck"
+            icon_state: "checked"
+            items: ["form_rechteck_mittelpunkt", "form_rechteck_ausdehnung", "form_rechteck_3_punkte_abstand", "form_rechteck_3_punkte_projiziert"]
+            size: "medium"
+          - menu: "Regular Polygon"
+            key: "Regelmäßiges Polygon"
+            icon_state: "checked"
+            items: ["form_polygon_2_punkte", "form_polygon_mittelpunkt_punkt", "form_polygon_mittelpunkt_ecke"]
+            size: "medium"
+          - {command: "form_kreiskette", size: "medium"}
       - id: "objekte"
         label: "Features"
         items:
@@ -530,6 +600,8 @@ contextual_tabs:
         label: "Display"
         items:
           - {command: "georef_bild", size: "large"}
+          - {command: "georef_wischen", size: "large"}
+          - {command: "georef_flimmern", size: "medium"}
           - {command: "georef_deckkraft", size: "medium"}
       - id: "verlauf"
         label: "History"
@@ -542,6 +614,47 @@ contextual_tabs:
           - {command: "georef_speichern", size: "large"}
           - {command: "georef_entzerren", size: "large"}
           - {command: "georef_abbrechen", size: "large"}
+  - id: "attributtabelle"
+    label: "Attribute Table"
+    context: "Attribute Table"
+    visible_when: ["table_active"]
+    groups:
+      - id: "tabelle_bearbeiten"
+        label: "Edit"
+        items:
+          - {command: "attr_bearbeiten", size: "large"}
+          - {command: "attr_speichern", size: "large"}
+          - {command: "attr_mehrfach", size: "medium"}
+          - {command: "attr_neu_laden", size: "medium"}
+      - id: "tabelle_auswahl"
+        label: "Selection"
+        items:
+          - {command: "attr_ausdruck", size: "large"}
+          - {command: "attr_alle", size: "medium"}
+          - {command: "attr_umkehren", size: "medium"}
+          - {command: "attr_aufheben", size: "medium"}
+          - {command: "attr_nach_oben", size: "medium"}
+      - id: "tabelle_karte"
+        label: "Map"
+        items:
+          - {command: "attr_zoom", size: "large"}
+          - {command: "attr_verschieben", size: "medium"}
+      - id: "tabelle_felder"
+        label: "Fields"
+        items:
+          - {command: "attr_feldrechner", size: "large"}
+          - {command: "attr_feld_neu", size: "medium"}
+          - {command: "attr_feld_loeschen", size: "medium"}
+          - {command: "attr_spalten", size: "medium"}
+          - {command: "attr_formatierung", size: "medium"}
+      - id: "tabelle_filter"
+        label: "Filter"
+        items:
+          - {command: "attr_formular", size: "large"}
+          - {command: "attr_zeige_alle", size: "medium"}
+          - {command: "attr_zeige_gewaehlte", size: "medium"}
+          - {command: "attr_zeige_sichtbare", size: "medium"}
+          - {command: "attr_zeige_bearbeitete", size: "medium"}
   - id: "vektorkacheln_darstellung"
     label: "Appearance"
     context: "Vector Tiles"
@@ -665,6 +778,7 @@ commands:
     label: "Cut"
     source: {type: "qgis_action", object_name: "mActionCutFeatures"}
     description: "Cut the selected features."
+    qgis_short: "Cut Features"
   kopieren:
     label: "Copy"
     source: {type: "qgis_action", object_name: "mActionCopyFeatures"}
@@ -710,6 +824,7 @@ commands:
     label: "Zoom to Selection"
     source: {type: "qgis_action", object_name: "mActionZoomToSelected"}
     description: "Zoom to the selected features."
+    qgis_short: "Zoom to Selected"
   schrittweise_hineinzoomen:
     label: "Step Zoom In"
     source: {type: "iface_method", method: "mapCanvas.zoomIn"}
@@ -796,6 +911,7 @@ commands:
     label: "Add Data"
     source: {type: "qgis_action", object_name: "mActionDataSourceManager"}
     description: "Open the data source manager and add layers."
+    qgis_short: "Data Sources"
   layer_hinzufuegen:
     label: "Add Layer"
     source: {type: "qgis_menu", object_name: "mAddLayerMenu"}
@@ -809,6 +925,7 @@ commands:
     label: "XY Table to Points"
     source: {type: "processing", algorithm: "native:createpointslayerfromtable"}
     description: "Create a point layer from a table with coordinate fields."
+    qgis_short: "Points from Table"
   neuer_annotationslayer:
     label: "New Annotation Layer"
     source: {type: "qgis_action", object_name: "mActionCreateAnnotationLayer"}
@@ -817,6 +934,7 @@ commands:
     label: "Rectangle"
     source: {type: "qgis_action", object_name: "mActionSelectFeatures"}
     description: "Select features by dragging a rectangle."
+    qgis_short: "Select Features"
   polygon:
     label: "Polygon"
     source: {type: "qgis_action", object_name: "mActionSelectPolygon"}
@@ -846,10 +964,12 @@ commands:
     label: "Attributes"
     source: {type: "qgis_action", object_name: "mActionOpenTableSelected"}
     description: "Open the attribute table with the selected features."
+    qgis_short: "Attributes (Selected)"
   auswahl_aufheben:
     label: "Clear Selection"
     source: {type: "qgis_action", object_name: "mActionDeselectAll"}
     description: "Clear the selection in all layers."
+    qgis_short: "Deselect All Layers"
   auswahloptionen:
     label: "Selection Options"
     source:
@@ -911,6 +1031,7 @@ commands:
     label: "Load Layer Definition"
     source: {type: "qgis_action", object_name: "mActionAddLayerDefinition"}
     description: "Add layers with their style from a layer definition file (.qlr)."
+    qgis_short: "Add Layer Definition"
   postgresql_verbindung:
     label: "PostgreSQL Connection"
     source: {type: "qgis_action", object_name: "mActionAddPgLayer"}
@@ -944,6 +1065,7 @@ commands:
     label: "GeoPackage Layer"
     source: {type: "qgis_action", object_name: "mActionNewGeoPackageLayer"}
     description: "Create a new layer in a GeoPackage."
+    qgis_short: "New GeoPackage"
   neuer_shapefile_layer:
     label: "Shapefile Layer"
     source: {type: "qgis_action", object_name: "mActionNewVectorLayer"}
@@ -1092,6 +1214,7 @@ commands:
     label: "Discard All"
     source: {type: "qgis_action", object_name: "mActionRollbackAllEdits"}
     description: "Discard the unsaved edits of all layers being edited, not only the active one."
+    qgis_short: "Rollback All"
   topologisch_bearbeiten:
     label: "Topological Editing"
     source: {type: "qgis_action", object_name: "TopologicalEditingAction"}
@@ -1249,6 +1372,7 @@ commands:
     source: {type: "qgis_action", object_name: "mActionSaveLayerDefinition"}
     icon: "/mActionFileSaveAs.svg"
     description: "Save the active layer with its style as a layer definition file (.qlr)."
+    qgis_short: "Save Layer Definition"
   karte_als_pdf:
     label: "Map as PDF"
     source: {type: "qgis_action", object_name: "mActionSaveMapAsPdf"}
@@ -1336,13 +1460,14 @@ commands:
     source: {type: "dock", modus: "zeigen", object_name: "LayerStyling"}
     icon: "/propertyicons/symbology.svg"
     description: "Open layer styling."
+    enabled_when: ["single_layer"]
   renderer_galerie:
     label: "Renderer"
     source: {type: "custom", id: "ribbon.renderer_galerie"}
     kind: "control"
     icon: "/rendererCategorizedSymbol.svg"
     description: "Change the layer's renderer (single symbol, categories, classes, rules)."
-    enabled_when: ["active_layer_is_vector"]
+    enabled_when: ["active_layer_is_vector", "single_layer"]
     gallery: {display: "dropdown"}
   masken:
     label: "Masks"
@@ -1352,7 +1477,7 @@ commands:
       method: "showLayerProperties"
     icon: "/propertyicons/labelmask.svg"
     description: "Set masks in the layer properties: cut out labels and symbols of other layers."
-    enabled_when: ["active_layer"]
+    enabled_when: ["active_layer", "single_layer"]
   stil_importieren:
     label: "Import Style"
     source: {type: "processing", algorithm: "native:setlayerstyle"}
@@ -1371,58 +1496,58 @@ commands:
     source: {type: "custom", id: "ribbon.beschriftung_schalten"}
     icon: "/mActionLabeling.svg"
     description: "Turn the labels of the active layer on or off."
-    enabled_when: ["active_layer_is_vector"]
+    enabled_when: ["active_layer_is_vector", "single_layer"]
   beschriftungsklasse:
     label: "Class"
     source: {type: "custom", id: "ribbon.beschriftung_regel"}
     kind: "control"
     description: "Choose a labeling rule of the active layer; the other commands of the group apply to it."
-    enabled_when: ["active_layer_is_vector", "label_classes_on"]
+    enabled_when: ["active_layer_is_vector", "label_classes_on", "single_layer"]
   beschriftungsklasse_filter:
     label: "Filter"
     source: {type: "custom", id: "ribbon.beschriftung_regel_filter"}
     icon: "/mIconExpressionFilter.svg"
     description: "Edit the filter expression of the selected label class."
-    enabled_when: ["active_layer_is_vector", "label_classes_on"]
+    enabled_when: ["active_layer_is_vector", "label_classes_on", "single_layer"]
   beschriftungsklasse_aktiv:
     label: "Label Class Features"
     source: {type: "custom", id: "ribbon.beschriftung_regel_aktiv"}
     kind: "control"
     description: "Label the features of the selected label class (rule on or off)."
-    enabled_when: ["active_layer_is_vector", "label_classes_on"]
+    enabled_when: ["active_layer_is_vector", "label_classes_on", "single_layer"]
   beschriftungsfeld:
     label: "Field"
     source: {type: "custom", id: "ribbon.beschriftung_feld"}
     kind: "control"
     description: "Field or expression shown as the label."
-    enabled_when: ["active_layer_is_vector"]
+    enabled_when: ["active_layer_is_vector", "single_layer"]
   beschriftung_massstab_max:
     label: "Maximum Scale"
     source: {type: "custom", id: "ribbon.beschriftung_massstab_max"}
     kind: "control"
     icon: "/mActionZoomIn.svg"
     description: "Zoomed in further, the selected label class draws no labels. Empty = no limit."
-    enabled_when: ["active_layer_is_vector"]
+    enabled_when: ["active_layer_is_vector", "single_layer"]
   beschriftung_massstab_min:
     label: "Minimum Scale"
     source: {type: "custom", id: "ribbon.beschriftung_massstab_min"}
     kind: "control"
     icon: "/mActionZoomOut.svg"
     description: "Zoomed out further, the selected label class draws no labels. Empty = no limit."
-    enabled_when: ["active_layer_is_vector"]
+    enabled_when: ["active_layer_is_vector", "single_layer"]
   beschriftung_massstab_aus:
     label: "Clear Limits"
     source: {type: "custom", id: "ribbon.beschriftung_massstab_aus"}
     icon: "/mIconClearText.svg"
     description: "Remove the scale limits of the selected label class."
-    enabled_when: ["active_layer_is_vector"]
+    enabled_when: ["active_layer_is_vector", "single_layer"]
   textformat_galerie:
     label: "Text Format"
     source: {type: "custom", id: "ribbon.textformat_galerie"}
     kind: "control"
     icon: "/propertyicons/labelformatting.svg"
     description: "Apply a saved text format to the selected label class."
-    enabled_when: ["active_layer_is_vector"]
+    enabled_when: ["active_layer_is_vector", "single_layer"]
     gallery: {display: "dropdown"}
   beschriftung_schrift:
     label: "Font"
@@ -1430,40 +1555,40 @@ commands:
     kind: "control"
     icon: "/mIconFonts.svg"
     description: "Font of the selected label class."
-    enabled_when: ["active_layer_is_vector"]
+    enabled_when: ["active_layer_is_vector", "single_layer"]
   beschriftung_groesse:
     label: "Font Size"
     source: {type: "custom", id: "ribbon.beschriftung_groesse"}
     kind: "control"
     icon: "/text.svg"
     description: "Font size of the selected label class in points."
-    enabled_when: ["active_layer_is_vector"]
+    enabled_when: ["active_layer_is_vector", "single_layer"]
   beschriftung_groesser:
     label: "Increase Font Size"
     source: {type: "custom", id: "ribbon.beschriftung_groesser"}
     icon: "/mActionIncreaseFont.svg"
     description: "Make the font of the selected label class one step larger."
-    enabled_when: ["active_layer_is_vector"]
+    enabled_when: ["active_layer_is_vector", "single_layer"]
   beschriftung_kleiner:
     label: "Decrease Font Size"
     source: {type: "custom", id: "ribbon.beschriftung_kleiner"}
     icon: "/mActionDecreaseFont.svg"
     description: "Make the font of the selected label class one step smaller."
-    enabled_when: ["active_layer_is_vector"]
+    enabled_when: ["active_layer_is_vector", "single_layer"]
   beschriftung_schriftschnitt:
     label: "Font Style"
     source: {type: "custom", id: "ribbon.beschriftung_schriftschnitt"}
     kind: "control"
     icon: "/mActionEditBold.svg"
     description: "Font style of the selected label class (e.g. bold, italic)."
-    enabled_when: ["active_layer_is_vector"]
+    enabled_when: ["active_layer_is_vector", "single_layer"]
   beschriftung_farbe:
     label: "Font Color"
     source: {type: "custom", id: "ribbon.beschriftung_farbe"}
     kind: "control"
     icon: "/mIconColorPicker.svg"
     description: "Font color of the selected label class."
-    enabled_when: ["active_layer_is_vector"]
+    enabled_when: ["active_layer_is_vector", "single_layer"]
   beschriftungseigenschaften:
     label: "Label Properties"
     source:
@@ -1471,13 +1596,14 @@ commands:
       args: ["@aktiver_layer", "mOptsPage_Labels"]
       method: "showLayerProperties"
     description: "Open the layer properties on the Labels page."
+    enabled_when: ["single_layer"]
   platzierung_galerie:
     label: "Placement"
     source: {type: "custom", id: "ribbon.platzierung_galerie"}
     kind: "control"
     icon: "/propertyicons/labelplacement.svg"
     description: "Choose the label placement mode, e.g. around the point, parallel to the line or inside the polygon."
-    enabled_when: ["active_layer_is_vector"]
+    enabled_when: ["active_layer_is_vector", "single_layer"]
     gallery: {display: "dropdown"}
   filter:
     label: "Filter"
@@ -1498,6 +1624,7 @@ commands:
     label: "Selection Table"
     source: {type: "qgis_action", object_name: "mActionOpenTableSelected"}
     description: "Open the attribute table with the selected features."
+    qgis_short: "Attributes (Selected)"
   alle_auswaehlen:
     label: "Select All"
     source: {type: "qgis_action", object_name: "mActionSelectAll"}
@@ -1510,6 +1637,7 @@ commands:
     label: "Clear Layer Selection"
     source: {type: "qgis_action", object_name: "mActionDeselectActiveLayer"}
     description: "Clear the selection in the active layer."
+    qgis_short: "Deselect Active Layer"
   layer_aus_auswahl:
     label: "Layer from Selection"
     source: {type: "processing", algorithm: "native:saveselectedfeatures"}
@@ -1522,13 +1650,13 @@ commands:
       method: "showLayerProperties"
     icon: "/mSourceFields.svg"
     description: "Edit the layer's fields in the layer properties."
-    enabled_when: ["active_layer_has_fields"]
+    enabled_when: ["active_layer_has_fields", "single_layer"]
   domaenen:
     label: "Domains"
     source: {type: "custom", id: "ribbon.domaenen_dialog"}
     icon: "/propertyicons/sourcefieldsandforms.svg"
     description: "Manage value ranges and coded value lists of the fields."
-    enabled_when: ["active_layer_has_fields"]
+    enabled_when: ["active_layer_has_fields", "single_layer"]
   raeumliche_verknuepfung:
     label: "Spatial Join"
     source: {type: "processing", algorithm: "native:joinattributesbylocation"}
@@ -1542,7 +1670,7 @@ commands:
       method: "showLayerProperties"
     icon: "/propertyicons/join.svg"
     description: "Create a table join in the layer properties."
-    enabled_when: ["active_layer_has_fields"]
+    enabled_when: ["active_layer_has_fields", "single_layer"]
   beziehungen_verwalten:
     label: "Manage Relationships"
     source:
@@ -1563,6 +1691,7 @@ commands:
     source: {type: "dock", object_name: "LayerStyling"}
     icon: "/propertyicons/symbology.svg"
     description: "Show or hide the layer styling panel with the active raster layer."
+    enabled_when: ["single_layer"]
   raster_darstellungsart:
     label: "Renderer"
     source: {type: "custom", id: "ribbon.raster_renderer_galerie"}
@@ -1583,6 +1712,7 @@ commands:
     label: "Stretch to View"
     source: {type: "qgis_action", object_name: "mActionLocalCumulativeCutStretch"}
     description: "Stretch the contrast to the visible map view (cumulative cut)."
+    qgis_short: "Local Stretch"
   raster_resampling:
     label: "Resampling"
     source: {type: "custom", id: "ribbon.raster_resampling"}
@@ -1625,6 +1755,7 @@ commands:
     source: {type: "custom", id: "ribbon.vektorkacheln_beschriftung"}
     icon: "/mActionLabeling.svg"
     description: "Turn the labels of the vector tiles on or off."
+    enabled_when: ["single_layer"]
   punktwolke_renderer_galerie:
     label: "Renderer"
     source: {type: "custom", id: "ribbon.punktwolke_renderer_galerie"}
@@ -1707,26 +1838,31 @@ commands:
     label: "Edit Symbol"
     source: {type: "custom", id: "ribbon.symbol_bearbeiten"}
     description: "Open the QGIS symbol editor for the chosen class; with 'All …' the Layer Styling panel."
+    enabled_when: ["single_layer"]
   symbolklasse:
     label: "Class"
     source: {type: "custom", id: "ribbon.symbolklasse"}
     kind: "control"
     description: "Choose a class of the symbology (category, class, rule); colors and width apply to it. Clicking a class in the Layers panel chooses it here too."
+    enabled_when: ["single_layer"]
   symbol_fuellfarbe:
     label: "Fill Color"
     source: {type: "custom", id: "ribbon.symbol_fuellfarbe"}
     kind: "control"
     description: "Fill color of the symbol of the chosen class (not for lines)."
+    enabled_when: ["single_layer"]
   symbol_randfarbe:
     label: "Outline Color"
     source: {type: "custom", id: "ribbon.symbol_randfarbe"}
     kind: "control"
     description: "Outline or line color of the symbol of the chosen class."
+    enabled_when: ["single_layer"]
   symbol_breite:
     label: "Width"
     source: {type: "custom", id: "ribbon.symbol_breite"}
     kind: "control"
     description: "Points: size, lines: width, polygons: outline width, in the unit of the symbol. With 'All …' for every class."
+    enabled_when: ["single_layer"]
   vorschau_deuteranopie:
     label: "Deuteranopia Preview"
     source: {type: "qgis_action", object_name: "mActionPreviewDeuteranope"}
@@ -1953,24 +2089,24 @@ commands:
     label: "New Class"
     source: {type: "custom", id: "ribbon.beschriftung_regel_neu"}
     description: "Create a new label class based on the selected one. Then use Filter to choose which features it labels."
-    enabled_when: ["active_layer_is_vector"]
+    enabled_when: ["active_layer_is_vector", "single_layer"]
   beschriftungsklasse_loeschen:
     label: "Delete Class"
     source: {type: "custom", id: "ribbon.beschriftung_regel_loeschen"}
     description: "Delete the selected label class. The last class of a layer stays."
-    enabled_when: ["active_layer_is_vector", "label_classes_on"]
+    enabled_when: ["active_layer_is_vector", "label_classes_on", "single_layer"]
   beschriftungsklassen:
     label: "Label Classes"
     source: {type: "custom", id: "ribbon.beschriftung_klassen_schalten"}
     icon: "/mIconLabelingRules.svg"
     description: "Label by class (rule-based labeling) or with one simple label. Switching keeps both versions on the layer."
-    enabled_when: ["active_layer_is_vector"]
+    enabled_when: ["active_layer_is_vector", "single_layer"]
   beschriftungsausdruck:
     label: "Expression"
     source: {type: "custom", id: "ribbon.beschriftung_ausdruck"}
     icon: "/mIconExpression.svg"
     description: "Edit the label expression in the expression editor."
-    enabled_when: ["active_layer_is_vector"]
+    enabled_when: ["active_layer_is_vector", "single_layer"]
   ergebnisanzeige:
     label: "Results Viewer"
     source: {type: "plugin_action", plugin: "processing", object_name: "resultsViewer"}
@@ -1979,17 +2115,17 @@ commands:
     label: "Add Field"
     source: {type: "custom", id: "ribbon.feld_hinzufuegen"}
     description: "Create a new field with name, type, length, alias and comment. Undoable in edit mode, otherwise written to the data source after confirmation."
-    enabled_when: ["active_layer_can_add_fields"]
+    enabled_when: ["active_layer_can_add_fields", "single_layer"]
   feld_loeschen:
     label: "Delete Field"
     source: {type: "custom", id: "ribbon.feld_loeschen"}
     description: "Choose fields from a list and delete them. Undoable in edit mode, otherwise written to the data source after confirmation."
-    enabled_when: ["active_layer_can_delete_fields"]
+    enabled_when: ["active_layer_can_delete_fields", "single_layer"]
   feld_umbenennen:
     label: "Rename Field"
     source: {type: "custom", id: "ribbon.feld_umbenennen"}
     description: "Rename a field. Undoable in edit mode, otherwise written to the data source after confirmation."
-    enabled_when: ["active_layer_can_rename_fields"]
+    enabled_when: ["active_layer_can_rename_fields", "single_layer"]
   projekt_schliessen:
     label: "Close Project"
     source: {type: "qgis_action", object_name: "mActionCloseProject"}
@@ -2116,11 +2252,12 @@ commands:
     label: "Labeling Panel"
     source: {type: "qgis_action", object_name: "mActionLabeling"}
     description: "Edit the labels of the active layer in the Layer Styling panel."
+    enabled_when: ["single_layer"]
   layereigenschaften:
     label: "Layer Properties"
     source: {type: "qgis_action", object_name: "mActionLayerProperties"}
     description: "Open the properties of the active layer."
-    enabled_when: ["active_layer"]
+    enabled_when: ["active_layer", "single_layer"]
   layer_kbs_setzen:
     label: "Set Layer CRS"
     source: {type: "qgis_action", object_name: "mActionSetLayerCRS"}
@@ -2288,7 +2425,7 @@ commands:
       id: "ribbon.layer_eigenschaften"
       args: ["mOptsPage_Information"]
     description: "Open the layer properties on the Information page (source, extent, count)."
-    enabled_when: ["active_layer"]
+    enabled_when: ["active_layer", "single_layer"]
   eigenschaften_symbolisierung:
     label: "Properties: Symbology"
     source:
@@ -2296,7 +2433,7 @@ commands:
       id: "ribbon.layer_eigenschaften"
       args: ["mOptsPage_Style"]
     description: "Open the layer properties on the Symbology page."
-    enabled_when: ["active_layer"]
+    enabled_when: ["active_layer", "single_layer"]
   eigenschaften_beschriftungen:
     label: "Properties: Labels"
     source:
@@ -2304,7 +2441,7 @@ commands:
       id: "ribbon.layer_eigenschaften"
       args: ["mOptsPage_Labels", "mOptsPage_Labeling"]
     description: "Open the layer properties on the Labels page (all layer types)."
-    enabled_when: ["active_layer"]
+    enabled_when: ["active_layer", "single_layer"]
   eigenschaften_3d:
     label: "Properties: 3D View"
     source:
@@ -2312,7 +2449,7 @@ commands:
       id: "ribbon.layer_eigenschaften"
       args: ["mOptsPage_3DView"]
     description: "Open the layer properties on the 3D View page."
-    enabled_when: ["active_layer"]
+    enabled_when: ["active_layer", "single_layer"]
   eigenschaften_diagramme:
     label: "Properties: Diagrams"
     source:
@@ -2320,7 +2457,7 @@ commands:
       id: "ribbon.layer_eigenschaften"
       args: ["mOptsPage_Diagrams"]
     description: "Open the layer properties on the Diagrams page."
-    enabled_when: ["active_layer_has_fields"]
+    enabled_when: ["active_layer_has_fields", "single_layer"]
   eigenschaften_attributformular:
     label: "Properties: Attributes Form"
     source:
@@ -2328,7 +2465,7 @@ commands:
       id: "ribbon.layer_eigenschaften"
       args: ["mOptsPage_AttributesForm"]
     description: "Configure the form and the edit widgets of the fields."
-    enabled_when: ["active_layer_has_fields"]
+    enabled_when: ["active_layer_has_fields", "single_layer"]
   eigenschaften_hilfsspeicher:
     label: "Properties: Auxiliary Storage"
     source:
@@ -2336,7 +2473,7 @@ commands:
       id: "ribbon.layer_eigenschaften"
       args: ["mOptsPage_AuxiliaryStorage"]
     description: "Open the layer properties on the Auxiliary Storage page (data for labels and diagrams)."
-    enabled_when: ["active_layer_has_fields"]
+    enabled_when: ["active_layer_has_fields", "single_layer"]
   eigenschaften_aktionen:
     label: "Properties: Actions"
     source:
@@ -2344,7 +2481,7 @@ commands:
       id: "ribbon.layer_eigenschaften"
       args: ["mOptsPage_Actions"]
     description: "Configure the actions of the layer (e.g. a link or script per feature)."
-    enabled_when: ["active_layer_has_fields"]
+    enabled_when: ["active_layer_has_fields", "single_layer"]
   eigenschaften_anzeige:
     label: "Properties: Display"
     source:
@@ -2352,7 +2489,7 @@ commands:
       id: "ribbon.layer_eigenschaften"
       args: ["mOptsPage_Display"]
     description: "Set the display name and map tips of the layer."
-    enabled_when: ["active_layer"]
+    enabled_when: ["active_layer", "single_layer"]
   eigenschaften_darstellung:
     label: "Properties: Rendering"
     source:
@@ -2360,7 +2497,7 @@ commands:
       id: "ribbon.layer_eigenschaften"
       args: ["mOptsPage_Rendering"]
     description: "Set the scale range, simplification and other rendering options of the layer."
-    enabled_when: ["active_layer"]
+    enabled_when: ["active_layer", "single_layer"]
   eigenschaften_zeitlich:
     label: "Properties: Temporal"
     source:
@@ -2368,7 +2505,7 @@ commands:
       id: "ribbon.layer_eigenschaften"
       args: ["mOptsPage_Temporal"]
     description: "Set the temporal properties of the layer for the Temporal Controller."
-    enabled_when: ["active_layer"]
+    enabled_when: ["active_layer", "single_layer"]
   eigenschaften_variablen:
     label: "Properties: Variables"
     source:
@@ -2376,7 +2513,7 @@ commands:
       id: "ribbon.layer_eigenschaften"
       args: ["mOptsPage_Variables"]
     description: "Set the variables of the layer for expressions."
-    enabled_when: ["active_layer_has_fields"]
+    enabled_when: ["active_layer_has_fields", "single_layer"]
   eigenschaften_hoehe:
     label: "Properties: Elevation"
     source:
@@ -2384,7 +2521,7 @@ commands:
       id: "ribbon.layer_eigenschaften"
       args: ["mOptsPage_Elevation"]
     description: "Set the elevation properties of the layer for profiles and 3D."
-    enabled_when: ["active_layer"]
+    enabled_when: ["active_layer", "single_layer"]
   eigenschaften_metadaten:
     label: "Properties: Metadata"
     source:
@@ -2392,7 +2529,7 @@ commands:
       id: "ribbon.layer_eigenschaften"
       args: ["mOptsPage_Metadata"]
     description: "Edit the metadata of the layer."
-    enabled_when: ["active_layer"]
+    enabled_when: ["active_layer", "single_layer"]
   eigenschaften_abhaengigkeiten:
     label: "Properties: Dependencies"
     source:
@@ -2400,7 +2537,7 @@ commands:
       id: "ribbon.layer_eigenschaften"
       args: ["mOptsPage_DataDependencies"]
     description: "Set the layers whose changes make this layer reload."
-    enabled_when: ["active_layer_has_fields"]
+    enabled_when: ["active_layer_has_fields", "single_layer"]
   eigenschaften_legende:
     label: "Properties: Legend"
     source:
@@ -2408,7 +2545,7 @@ commands:
       id: "ribbon.layer_eigenschaften"
       args: ["mOptsPage_Legend"]
     description: "Configure the legend entries and embedded widgets of the layer."
-    enabled_when: ["active_layer"]
+    enabled_when: ["active_layer", "single_layer"]
   eigenschaften_server:
     label: "Properties: QGIS Server"
     source:
@@ -2416,7 +2553,7 @@ commands:
       id: "ribbon.layer_eigenschaften"
       args: ["mOptsPage_Server"]
     description: "Set the properties of the layer for publishing with QGIS Server."
-    enabled_when: ["active_layer"]
+    enabled_when: ["active_layer", "single_layer"]
   eigenschaften_digitalisieren:
     label: "Properties: Digitizing"
     source:
@@ -2424,7 +2561,7 @@ commands:
       id: "ribbon.layer_eigenschaften"
       args: ["mOptsPage_Digitizing"]
     description: "Set the geometry checks and digitizing defaults of the layer."
-    enabled_when: ["active_layer_is_vector"]
+    enabled_when: ["active_layer_is_vector", "single_layer"]
   eigenschaften_transparenz:
     label: "Properties: Transparency"
     source:
@@ -2432,7 +2569,7 @@ commands:
       id: "ribbon.layer_eigenschaften"
       args: ["mOptsPage_Transparency"]
     description: "Set the transparent values and no data of the raster."
-    enabled_when: ["active_layer_is_raster"]
+    enabled_when: ["active_layer_is_raster", "single_layer"]
   eigenschaften_pyramiden:
     label: "Properties: Pyramids"
     source:
@@ -2440,7 +2577,7 @@ commands:
       id: "ribbon.layer_eigenschaften"
       args: ["mOptsPage_Pyramids"]
     description: "Build overviews (pyramids) of the raster."
-    enabled_when: ["active_layer_is_raster"]
+    enabled_when: ["active_layer_is_raster", "single_layer"]
   eigenschaften_rasterattribute:
     label: "Properties: Attribute Tables"
     source:
@@ -2448,7 +2585,7 @@ commands:
       id: "ribbon.layer_eigenschaften"
       args: ["mOptsPage_RasterAttributeTable"]
     description: "Show, load and edit the attribute tables of the raster."
-    enabled_when: ["active_layer_is_raster"]
+    enabled_when: ["active_layer_is_raster", "single_layer"]
   projekt_allgemein:
     label: "Project Properties: General"
     source:
@@ -2965,6 +3102,18 @@ commands:
     label: "Digitize with Segments"
     source: {type: "qgis_action", object_name: "mActionDigitizeWithSegment"}
     description: "Draw straight segments (the default). Available while a drawing tool is active."
+  digitalisieren_kurve:
+    label: "Digitize with Curve"
+    source: {type: "qgis_action", object_name: "mActionDigitizeWithCurve"}
+    description: "Draw circular arcs through three points each. Available while a drawing tool for lines or polygons is active."
+  digitalisieren_laufend:
+    label: "Stream Digitizing"
+    source: {type: "qgis_action", object_name: "mActionStreamDigitize"}
+    description: "The line follows the mouse and adds vertices continuously. Available while a drawing tool for lines or polygons is active."
+  digitalisieren_form:
+    label: "Digitize Shape"
+    source: {type: "qgis_action", object_name: "mActionDigitizeShape"}
+    description: "Draw a shape (circle, rectangle, ellipse, polygon); the shape tools choose which. Available while a drawing tool for lines or polygons is active."
   digitalisieren_bezier:
     label: "Digitize with Bézier Curve"
     source: {type: "qgis_action", object_name: "mActionDigitizeWithBezier"}
@@ -3061,6 +3210,44 @@ commands:
     source: {type: "custom", id: "ribbon.modell_hinzufuegen"}
     icon: "/processingModel.svg"
     description: "Add a model file to the toolbox as a tool."
+  kartenthema_galerie:
+    label: "Map Theme"
+    source: {type: "custom", id: "ribbon.kartenthema_galerie"}
+    kind: "control"
+    icon: "/mActionShowAllLayers.svg"
+    description: "Choose the map theme of the active map tab; the tab keeps it."
+    enabled_when: ["map_tabs_available"]
+    gallery: {display: "dropdown"}
+  kartenthema_speichern:
+    label: "Save Theme"
+    source: {type: "custom", id: "ribbon.kartenthema_speichern"}
+    description: "Save the visibility and styles of the layers in the map theme of the active map tab. Without a theme, it asks for a name and creates one."
+    enabled_when: ["map_tab_unsaved"]
+  kartenthema_neu:
+    label: "New Map Theme"
+    source: {type: "custom", id: "ribbon.kartenthema_neu"}
+    description: "Create a map theme from the current layers and use it in the active map tab."
+    enabled_when: ["map_tabs_available"]
+  kartenthema_umbenennen:
+    label: "Rename Map Theme"
+    source: {type: "custom", id: "ribbon.kartenthema_umbenennen"}
+    description: "Rename the map theme of the active map tab; map tabs and layouts follow."
+    enabled_when: ["map_tab_themed"]
+  kartenthema_loeschen:
+    label: "Delete Map Theme"
+    source: {type: "custom", id: "ribbon.kartenthema_loeschen"}
+    description: "Delete the map theme of the active map tab after asking; layouts that use it are named."
+    enabled_when: ["map_tab_themed"]
+  kartenreiter_neu:
+    label: "New Map Tab"
+    source: {type: "custom", id: "ribbon.kartenreiter_neu"}
+    description: "Open a new map tab with its own map theme, taken from the current map."
+    enabled_when: ["map_tabs_available"]
+  als_kartenansicht:
+    label: "Open as Map View"
+    source: {type: "custom", id: "ribbon.als_kartenansicht"}
+    description: "Open the active map tab as an additional map view with its theme and extent, to compare maps side by side."
+    enabled_when: ["map_tabs_available"]
   georef_starten:
     label: "Georeference"
     source: {type: "custom", id: "ribbon.georef_starten"}
@@ -3072,11 +3259,11 @@ commands:
   georef_verschieben:
     label: "Move Image"
     source: {type: "custom", id: "ribbon.georef_verschieben"}
-    description: "Drag the image with the mouse to another place in the map. Esc cancels the drag."
+    description: "Drag the image with the mouse to another place in the map. Esc cancels the drag. Ctrl+drag wipes the image away for comparison."
   georef_skalieren:
     label: "Scale Image"
     source: {type: "custom", id: "ribbon.georef_skalieren"}
-    description: "Drag away from or towards the center of the image. Hold Shift to scale each image axis freely."
+    description: "Drag away from or towards the center of the image. Hold Shift to scale each image axis freely. Ctrl+drag wipes the image away for comparison."
   georef_drehen:
     label: "Rotate Image"
     source: {type: "custom", id: "ribbon.georef_drehen"}
@@ -3100,7 +3287,18 @@ commands:
   georef_bild:
     label: "Show Image"
     source: {type: "custom", id: "ribbon.georef_bild"}
-    description: "Show or hide the image to compare it with the map below."
+    description: "Show or hide the image to compare it with the map below. Space in the map does the same (click into the map first; set on the page Keyboard of the ribbon settings)."
+  georef_wischen:
+    label: "Swipe"
+    source: {type: "custom", id: "ribbon.georef_wischen"}
+    icon: "/mActionSplitFeatures.svg"
+    description: "Drag across the map with the mouse button pressed: on one side of the edge the image is hidden and the map below shows. Stays on until another tool is chosen, such as Add Control Point. Ctrl+drag wipes the same way in Add Control Point, Move and Scale."
+    shortcut: "W"
+  georef_flimmern:
+    label: "Flicker"
+    source: {type: "custom", id: "ribbon.georef_flimmern"}
+    icon: "/mActionShowAllLayers.svg"
+    description: "Hide and show the image at the set interval to compare it with the map below. The interval is shared with Flicker on the Appearance tab and set there."
   georef_deckkraft:
     label: "Opacity"
     source: {type: "custom", id: "ribbon.georef_deckkraft"}
@@ -3122,7 +3320,8 @@ commands:
   georef_passpunkt:
     label: "Add Control Point"
     source: {type: "custom", id: "ribbon.georef_passpunkt"}
-    description: "Click on the image first, then on the target in the map (with snapping). Right-click or Esc cancels a half-set point."
+    description: "Click on the image first, then on the target in the map (with snapping). Right-click or Esc cancels a half-set point. Ctrl+drag wipes the image away to see the target in the map; a half-set point stays."
+    shortcut: "P"
   georef_tabelle:
     label: "Control Point Table"
     source: {type: "custom", id: "ribbon.georef_tabelle"}
@@ -3148,3 +3347,176 @@ commands:
     label: "Warp to New File"
     source: {type: "custom", id: "ribbon.georef_entzerren"}
     description: "Write the image in its current position as a new GeoTIFF (background task with progress); the result is loaded."
+  attr_bearbeiten:
+    label: "Edit"
+    source: {type: "table_action", object_name: "mActionToggleEditing"}
+    description: "Turn edit mode of this table's layer on or off."
+    enabled_when: ["table_active"]
+  attr_speichern:
+    label: "Save"
+    source: {type: "table_action", object_name: "mActionSaveEdits"}
+    description: "Save the edits of this table's layer."
+    enabled_when: ["table_active"]
+  attr_mehrfach:
+    label: "Multi-Edit"
+    source: {type: "table_action", object_name: "mActionToggleMultiEdit"}
+    description: "Change a field for all selected features at once."
+    enabled_when: ["table_active"]
+  attr_neu_laden:
+    label: "Reload"
+    source: {type: "table_action", object_name: "mActionReload"}
+    description: "Read the table again."
+    enabled_when: ["table_active"]
+  attr_ausdruck:
+    label: "By Expression"
+    source: {type: "table_action", object_name: "mActionExpressionSelect"}
+    description: "Select features of this table with an expression."
+    enabled_when: ["table_active"]
+  attr_alle:
+    label: "Select All Rows"
+    source: {type: "table_action", object_name: "mActionSelectAll"}
+    description: "Select all features of this table."
+    enabled_when: ["table_active"]
+  attr_umkehren:
+    label: "Invert"
+    source: {type: "table_action", object_name: "mActionInvertSelection"}
+    description: "Invert the selection in this table."
+    enabled_when: ["table_active"]
+  attr_aufheben:
+    label: "Clear"
+    source: {type: "table_action", object_name: "mActionRemoveSelection"}
+    description: "Clear the selection in this table's layer."
+    enabled_when: ["table_active"]
+  attr_nach_oben:
+    label: "Selected on Top"
+    source: {type: "table_action", object_name: "mActionSelectedToTop"}
+    description: "Show selected rows at the top of the table."
+    enabled_when: ["table_active"]
+  attr_zoom:
+    label: "Zoom to Selected Rows"
+    source: {type: "table_action", object_name: "mActionZoomMapToSelectedRows"}
+    description: "Zoom the map to the selected rows."
+    enabled_when: ["table_active"]
+  attr_verschieben:
+    label: "Pan to Selected Rows"
+    source: {type: "table_action", object_name: "mActionPanMapToSelectedRows"}
+    description: "Pan the map to the selected rows without changing the scale."
+    enabled_when: ["table_active"]
+  attr_feldrechner:
+    label: "Field Calculator"
+    source: {type: "table_action", object_name: "mActionOpenFieldCalculator"}
+    description: "Calculate the values of a field of this table."
+    enabled_when: ["table_active"]
+  attr_feld_neu:
+    label: "New Field"
+    source: {type: "table_action", object_name: "mActionAddAttribute"}
+    description: "Add a field to this table's layer."
+    enabled_when: ["table_active"]
+  attr_feld_loeschen:
+    label: "Delete Field"
+    source: {type: "table_action", object_name: "mActionRemoveAttribute"}
+    description: "Delete fields from this table's layer."
+    enabled_when: ["table_active"]
+  attr_spalten:
+    label: "Columns"
+    source: {type: "table_action", object_name: "mActionOrganizeColumns"}
+    description: "Show, hide and arrange the table columns."
+    enabled_when: ["table_active"]
+  attr_formatierung:
+    label: "Conditional Formatting"
+    source: {type: "table_action", object_name: "mActionSetStyles"}
+    description: "Rules for colours and fonts of single cells or rows."
+    enabled_when: ["table_active"]
+  attr_formular:
+    label: "Search Form"
+    source: {type: "table_action", object_name: "mActionSearchForm"}
+    description: "Search, select and filter features with a form."
+    enabled_when: ["table_active"]
+  attr_zeige_alle:
+    label: "Show All"
+    source: {type: "table_action", object_name: "mActionShowAllFilter"}
+    description: "Show all features in the table."
+    enabled_when: ["table_active"]
+  attr_zeige_gewaehlte:
+    label: "Show Selected"
+    source: {type: "table_action", object_name: "mActionSelectedFilter"}
+    description: "Show only the selected features in the table."
+    enabled_when: ["table_active"]
+  attr_zeige_sichtbare:
+    label: "Show Visible"
+    source: {type: "table_action", object_name: "mActionVisibleFilter"}
+    description: "Show only the features visible on the map."
+    enabled_when: ["table_active"]
+  attr_zeige_bearbeitete:
+    label: "Show Edited"
+    source: {type: "table_action", object_name: "mActionEditedFilter"}
+    description: "Show only edited and new features."
+    enabled_when: ["table_active"]
+  form_kreiskette:
+    label: "Circular String by Radius"
+    source: {type: "qgis_shape", id: "circular-string-by-radius"}
+    description: "Chain arcs with a fixed radius: click start and end point, type the radius or set it with the mouse. Available while Create runs on a line or polygon layer."
+  form_kreis_2_punkte:
+    label: "Circle from 2 Points"
+    source: {type: "qgis_shape", id: "circle-from-2-points"}
+    description: "Draw a circle whose diameter joins two clicked points. Available while Create runs on a line or polygon layer."
+  form_kreis_3_punkte:
+    label: "Circle from 3 Points"
+    source: {type: "qgis_shape", id: "circle-from-3-points"}
+    description: "Draw a circle through three clicked points. Available while Create runs on a line or polygon layer."
+  form_kreis_3_tangenten:
+    label: "Circle from 3 Tangents"
+    source: {type: "qgis_shape", id: "circle-from-3-tangents"}
+    description: "Draw a circle touching three existing segments (needs snapping to segments). Available while Create runs on a line or polygon layer."
+  form_kreis_2_tangenten_punkt:
+    label: "Circle from 2 Tangents and a Point"
+    source: {type: "qgis_shape", id: "circle-from-2-tangents-1-point"}
+    description: "Draw a circle touching two existing segments and passing through a point (needs snapping to segments). Available while Create runs on a line or polygon layer."
+  form_kreis_mittelpunkt:
+    label: "Circle from Center and a Point"
+    source: {type: "qgis_shape", id: "circle-by-a-center-point-and-another-point"}
+    description: "Draw a circle from its center; the second point sets the radius. Available while Create runs on a line or polygon layer."
+  form_ellipse_mittelpunkt_2_punkte:
+    label: "Ellipse from Center and 2 Points"
+    source: {type: "qgis_shape", id: "ellipse-center-2-points"}
+    description: "Draw an ellipse from its center; two more points set the two semi-axes. Available while Create runs on a line or polygon layer."
+  form_ellipse_mittelpunkt_punkt:
+    label: "Ellipse from Center and a Point"
+    source: {type: "qgis_shape", id: "ellipse-center-point"}
+    description: "Draw an ellipse from its center; the second point is a corner of the bounding rectangle. Available while Create runs on a line or polygon layer."
+  form_ellipse_ausdehnung:
+    label: "Ellipse from Extent"
+    source: {type: "qgis_shape", id: "ellipse-from-extent"}
+    description: "Draw an ellipse inside a rectangle given by two opposite corners. Available while Create runs on a line or polygon layer."
+  form_ellipse_brennpunkte:
+    label: "Ellipse from Foci"
+    source: {type: "qgis_shape", id: "ellipse-from-foci"}
+    description: "Draw an ellipse from two foci and a point on the ellipse. Available while Create runs on a line or polygon layer."
+  form_rechteck_mittelpunkt:
+    label: "Rectangle from Center and a Point"
+    source: {type: "qgis_shape", id: "rectangle-from-center-and-a-point"}
+    description: "Draw a rectangle from its center; the second point is a corner. Available while Create runs on a line or polygon layer."
+  form_rechteck_ausdehnung:
+    label: "Rectangle from Extent"
+    source: {type: "qgis_shape", id: "rectangle-from-extent"}
+    description: "Draw an axis-aligned rectangle from two opposite corners. Available while Create runs on a line or polygon layer."
+  form_rechteck_3_punkte_abstand:
+    label: "Rectangle from 3 Points (Distance)"
+    source: {type: "qgis_shape", id: "rectangle-from-3-points-distance"}
+    description: "Rotated rectangle: the first two points form one side, the distance to the third point sets the width. Available while Create runs on a line or polygon layer."
+  form_rechteck_3_punkte_projiziert:
+    label: "Rectangle from 3 Points (Projected)"
+    source: {type: "qgis_shape", id: "rectangle-from-3-points-projected"}
+    description: "Rotated rectangle: the first two points form one side, the third point is projected at right angles onto it. Available while Create runs on a line or polygon layer."
+  form_polygon_2_punkte:
+    label: "Regular Polygon from 2 Points"
+    source: {type: "qgis_shape", id: "regular-polygon-from-2-points"}
+    description: "Draw a regular polygon; two points form one side, the number of corners can be typed in. Available while Create runs on a line or polygon layer."
+  form_polygon_mittelpunkt_punkt:
+    label: "Regular Polygon from Center and a Point"
+    source: {type: "qgis_shape", id: "regular-polygon-from-center-point"}
+    description: "Draw a regular polygon from its center; the second point is the middle of a side. Available while Create runs on a line or polygon layer."
+  form_polygon_mittelpunkt_ecke:
+    label: "Regular Polygon from Center and a Corner"
+    source: {type: "qgis_shape", id: "regular-polygon-from-center-and-a-corner"}
+    description: "Draw a regular polygon from its center; the second point is a corner. Available while Create runs on a line or polygon layer."

@@ -17,55 +17,19 @@ from qgis.PyQt.QtGui import QIcon
 from qgis.PyQt.QtWidgets import (QAction, QActionGroup, QApplication, QDialog, QDockWidget, QFileDialog,
                                  QInputDialog, QMenu, QMessageBox)
 
-from . import (compare, context_state, custom_commands, kontext_ops, layer_ops, layout_insert, layout_ops,
-               layout_output, menu_bar, raster_ops, snapping_ops, symbol_ops)
+from ..features.georef import compare
+from . import (context_state, custom_commands, kontext_ops, layer_ops, layout_insert, layout_ops, layout_output,
+               menu_bar, raster_ops, snapping_ops, symbol_ops)
 from .custom_commands import GalleryEntry
 from .map_tools import SelectByLineTool
 from ..core import layer_pages
-from ..core.i18n import tr
+from ..kit.i18n import tr
+from ..kit import lifetime
+
+from ..kit.command_env import StateAction, ToolAction  # noqa: F401 (Namen für Aufrufer dieses Moduls)
 
 LOG_TAG = "QGIS Ribbon"
 PREVIEW_SIZE = QSize(96, 32)
-
-
-class StateAction(QAction):
-    """QAction, deren Zustand aus dem aktiven Layer (oder einer Einstellung) gelesen wird.
-
-    ``read(layer) -> (enabled, checked)``; ``run(layer, checked)`` beim Auslösen.
-    """
-
-    def __init__(self, env, text, read, run, checkable=True, parent=None):
-        QAction.__init__(self, text, parent)
-        self._env = env
-        self._read = read
-        self._run = run
-        self.setCheckable(checkable)
-        self.triggered.connect(self._on_triggered)
-        if env.layers is not None:
-            env.layers.subscribe(self._on_layer)
-        self.refresh()
-
-    def layer(self):
-        if self._env.layers is not None:
-            return self._env.layers.active_layer()
-        return self._env.iface.activeLayer()
-
-    def refresh(self):
-        enabled, checked = self._read(self.layer())
-        self.setEnabled(bool(enabled))
-        if self.isCheckable():
-            self.setChecked(bool(checked))
-
-    def _on_layer(self, _layer):
-        self.refresh()
-
-    def _on_triggered(self, checked=False):
-        self._run(self.layer(), checked)
-        self.refresh()
-
-    def close_binding(self):
-        if self._env.layers is not None:
-            self._env.layers.unsubscribe(self._on_layer)
 
 
 def _args(command):
@@ -333,6 +297,19 @@ def textformat_galerie(env, command):
     return entries
 
 
+def close_styling_dock(main_window):
+    """Bedienfeld Layer-Gestaltung schließen (beim QGIS-Start, Bugliste Nr. 5).
+
+    QGIS stellt den Zustand der letzten Sitzung wieder her; offen neben der
+    Startseite stört das Bedienfeld nur. Gibt zurück, ob es offen war.
+    """
+    dock = main_window.findChild(QDockWidget, "LayerStyling")
+    if dock is None or dock.isHidden():     # isHidden: auch als verdeckter Reiter eines Dock-Stapels
+        return False
+    dock.close()
+    return True
+
+
 def _show_styling_dock(env):
     dock = env.iface.mainWindow().findChild(QDockWidget, "LayerStyling")
     if dock is None:
@@ -520,7 +497,7 @@ def _expression_dialog(env, layer, expression, title):
             return dlg.expressionText()
         return None
     finally:
-        dlg.deleteLater()
+        lifetime.dispose(dlg)
 
 
 def beschriftung_ausdruck(env, command):
@@ -628,36 +605,6 @@ def beschriftung_regel_filter(env, command):
             state.select(layer, new_key)
 
     return run
-
-
-class ToolAction(StateAction):
-    """Button eines eigenen Kartenwerkzeugs: abgehakt, solange das Werkzeug aktiv ist."""
-
-    def __init__(self, env, text, tool, suitable):
-        self.tool = tool
-        self._canvas = env.iface.mapCanvas()
-        self._suitable = suitable
-        StateAction.__init__(self, env, text, self._read_tool, self._run_tool)
-        if env.hub is not None:
-            env.hub.connect(self._canvas, "mapToolSet", self._on_tool_set)
-
-    def _read_tool(self, layer):
-        return self._suitable(layer), self._canvas.mapTool() is self.tool
-
-    def _run_tool(self, _layer, checked):
-        if checked:
-            self._canvas.setMapTool(self.tool)
-        elif self._canvas.mapTool() is self.tool:
-            self._canvas.unsetMapTool(self.tool)
-
-    def _on_tool_set(self, *_args):
-        self.refresh()
-
-    def close_binding(self):
-        StateAction.close_binding(self)
-        if self._canvas.mapTool() is self.tool:
-            self._canvas.unsetMapTool(self.tool)
-        self.tool.close()
 
 
 class CadAction(StateAction):
@@ -1172,12 +1119,18 @@ def register_all():
     for cid, factory in GALLERIES.items():
         custom_commands.register(cid, factory, "gallery")
     # Georeferenzieren in der Karte: eigenes Modul (es baut auf StateAction und ToolAction von hier auf)
-    from . import georef_commands
-    georef_commands.register_all()
+    from ..features.georef import commands as georef_commands
+    from . import map_tab_commands
+    for cid, factory in georef_commands.BUTTONS.items():
+        custom_commands.register(cid, factory, "button")
+    map_tab_commands.register_all()
 
 
 def unregister_all():
     for cid in list(BUTTONS) + list(GALLERIES):
         custom_commands.unregister(cid)
-    from . import georef_commands
-    georef_commands.unregister_all()
+    from ..features.georef import commands as georef_commands
+    from . import map_tab_commands
+    for cid in georef_commands.BUTTONS:
+        custom_commands.unregister(cid)
+    map_tab_commands.unregister_all()

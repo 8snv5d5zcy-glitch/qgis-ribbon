@@ -7,16 +7,16 @@ from qgis.PyQt import sip
 from qgis.PyQt.QtCore import QEvent, QPoint, Qt
 from qgis.PyQt.QtGui import QKeySequence
 from qgis.PyQt.QtTest import QTest
-from qgis.PyQt.QtWidgets import (QAction, QApplication, QDialogButtonBox, QLabel, QMenu, QShortcut, QToolButton,
+from qgis.PyQt.QtWidgets import (QAction, QApplication, QLabel, QMenu, QShortcut, QToolButton,
                                  QWidget)
 
 from qgis_ribbon.core import config_loader
 from qgis_ribbon.qgis_integration.action_resolver import ActionResolver
-from qgis_ribbon.qgis_integration.signals import SignalHub
+from qgis_ribbon.kit.signals import SignalHub
 from qgis_ribbon.qgis_integration.user_settings import (KEY_MINIMIZED, KEY_QUICK_ACCESS,
                                                          UserSettings)
 from qgis_ribbon.ui.controls.gallery import GalleryGrid
-from qgis_ribbon.ui import keytips as keytips_ui, menu_anchor, quick_access, ribbon_widget, search_box
+from qgis_ribbon.ui import keytips as keytips_ui, menu_anchor, search_box, settings_dialog
 from qgis_ribbon.ui.keys import MAC
 from qgis_ribbon.ui.keytips import KeyTipController
 from qgis_ribbon.ui.qt_compat import APP_FILTER
@@ -253,7 +253,7 @@ def test_without_app_filter_no_keytips_and_no_menu_anchor(setup, monkeypatch):
     """macOS mit QGIS 3: kein app-weiter Ereignisfilter (Absturz in sip), dafür ohne KeyTips."""
     w, keys, mw = setup
     keys.uninstall()
-    for module in (keytips_ui, menu_anchor, quick_access, ribbon_widget):
+    for module in (keytips_ui, menu_anchor, settings_dialog):
         monkeypatch.setattr(module, "APP_FILTER", False)
     added = []
     monkeypatch.setattr(QApplication.instance(), "installEventFilter", added.append, raising=False)
@@ -262,8 +262,12 @@ def test_without_app_filter_no_keytips_and_no_menu_anchor(setup, monkeypatch):
         assert watcher is None
     assert added == [] and not keys._installed
     w.quick.menu.aboutToShow.emit()
-    texts = [a.text() for a in w.quick.menu.actions()] + [a.text() for a in w.context_menu(None).actions()]
-    assert "Kürzel anpassen …" not in texts
+    dlg = w.settings_dialog("keyboard")
+    assert dlg.is_available("keyboard") and dlg.current() == "keyboard"     # Kürzeltabelle bleibt
+    page = dlg.page("keyboard")
+    assert not page.keytips_on.isEnabled() and not page.keytips_on.isChecked()   # KeyTips aus und grau
+    assert not page.keytips_button.isEnabled()
+    dlg.deleteLater()
 
 
 # -- Schnellzugriffsleiste --------------------------------------------------------
@@ -477,7 +481,9 @@ def test_keytip_dialog_lists_and_saves_overrides(setup, settings):
     from qgis_ribbon.qgis_integration.user_settings import KEY_KEYTIPS
     from qgis_ribbon.ui.keytip_dialog import COL_AUTO, COL_EFFECTIVE, COL_OWN
     w, keys, mw = setup
-    dlg = w.keytip_dialog()
+    sd = w.settings_dialog("keyboard")
+    assert sd.current() == "keyboard"
+    dlg = sd.page("keyboard").keytips
     tab_karte = keytips.tab_key("karte")
     assert dlg._items[tab_karte].text(COL_AUTO) == "K"
     speichern = keytips.element_key("karte", "speichern")
@@ -488,15 +494,15 @@ def test_keytip_dialog_lists_and_saves_overrides(setup, settings):
     assert dlg._items[tab_karte].text(COL_EFFECTIVE) == "M"
     # Konflikt: gleiches Kürzel wie ein anderes eigenes -> rot, nicht speicherbar
     dlg.set_override(keytips.tab_key("ansicht"), "M")
-    assert dlg.problems() and not dlg.buttons.button(QDialogButtonBox.StandardButton.Save).isEnabled()
+    assert dlg.problems() and not sd.ok_button().isEnabled()
     dlg.set_override(keytips.tab_key("ansicht"), "Q")       # reserviert für die Suche
     assert any("Suche" in p[1] for p in dlg.problems())
     dlg.set_override(keytips.tab_key("ansicht"), "")
     dlg.set_override(speichern, "XY")
-    assert not dlg.problems()
-    dlg.save()
+    assert not dlg.problems() and sd.ok_button().isEnabled()
+    sd.accept()
     assert '"tab:karte": "M"' in settings.value(KEY_KEYTIPS)
-    dlg.deleteLater()
+    sd.deleteLater()
     # Wirkt sofort im Ribbon
     alt(mw)
     assert codes(keys)["Karte"] == "M"
@@ -508,25 +514,26 @@ def test_keytip_dialog_lists_and_saves_overrides(setup, settings):
     QTest.keyClick(mw, Qt.Key.Key_Y)
     assert not keys.active                               # Speichern ausgelöst
     # Zurücksetzen
-    dlg = w.keytip_dialog()
-    dlg.reset_all()
-    dlg.save()
+    sd = w.settings_dialog("keyboard")
+    sd.page("keyboard").keytips.reset_all()
+    sd.accept()
     assert settings.value(KEY_KEYTIPS) is None
-    dlg.deleteLater()
+    sd.deleteLater()
 
 
 @NEEDS_FILTER
 def test_keytip_dialog_filter_and_menu_entries(setup):
     w, _keys, _mw = setup
-    dlg = w.keytip_dialog()
+    sd = w.settings_dialog("keyboard")
+    dlg = sd.page("keyboard").keytips
     dlg.filter.setText("lösch")
     visible = [dlg.tree.topLevelItem(i).text(0) for i in range(dlg.tree.topLevelItemCount())
                if not dlg.tree.topLevelItem(i).isHidden()]
     assert visible == ["Tab „Karte“"]
-    dlg.deleteLater()
-    assert "Kürzel anpassen …" in [a.text() for a in w.context_menu(None).actions()]
+    sd.deleteLater()
+    assert "Einstellungen …" in [a.text() for a in w.context_menu(None).actions()]
     w.quick.menu.aboutToShow.emit()
-    assert "Kürzel anpassen …" in [a.text() for a in w.quick.menu.actions()]
+    assert "Einstellungen …" in [a.text() for a in w.quick.menu.actions()]
 
 
 def test_keytip_on_split_with_deleted_qgis_menu(fake_iface, settings):

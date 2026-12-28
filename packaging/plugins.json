@@ -1,0 +1,134 @@
+{
+ "plugins": [
+  {
+   "id": "ribbon_map_tabs",
+   "name": "Map Tabs (from QGIS Ribbon)",
+   "version": "0.1.0",
+   "feature": "map_tabs",
+   "feature_class": "MapTabsFeature",
+   "settings_class": "MapTabsSettings",
+   "description": "Several maps in one project: tabs above the map, each with its own map theme, extent, rotation and layer style.",
+   "about": "Map tabs above the map canvas. Each tab remembers a map theme, the extent and rotation, and an own layer style; the tabs are saved with the project. This plugin is one function of QGIS Ribbon; if QGIS Ribbon is active, it provides the same function and this plugin steps aside. Settings and project data are shared with QGIS Ribbon.",
+   "tags": "map tabs, map themes, canvas, project",
+   "toggle": {
+    "text": "Map Tabs",
+    "get": "map_tabs_visible",
+    "apply": "ui.set_visible"
+   }
+  },
+  {
+   "id": "ribbon_layout_tabs",
+   "name": "Layout Tabs (from QGIS Ribbon)",
+   "version": "0.1.0",
+   "feature": "layout_tabs",
+   "feature_class": "LayoutTabsFeature",
+   "settings_class": "LayoutTabsSettings",
+   "description": "All print layouts of a project in one window: switch, reorder or detach them like browser tabs.",
+   "about": "Opens all print layouts of a project as tabs in one layout window. Tabs can be reordered and detached into their own window again. This plugin is one function of QGIS Ribbon; if QGIS Ribbon is active, it provides the same function and this plugin steps aside. Settings are shared with QGIS Ribbon.",
+   "tags": "layout, print layout, tabs, window",
+   "toggle": {
+    "text": "Layouts in One Window",
+    "get": "layout_tabs",
+    "apply": "controller.set_enabled"
+   }
+  },
+  {
+   "id": "ribbon_georef_map",
+   "name": "Georeference in the Map (from QGIS Ribbon)",
+   "version": "0.1.0",
+   "feature": "georef",
+   "feature_class": "GeorefFeature",
+   "settings_class": "",
+   "description": "Georeference an image directly in the map: move, scale and rotate it, or set control points with live residuals; swipe and flicker against the base map.",
+   "about": "Place an image by moving, scaling and rotating it in the map canvas, or with control points (residuals, .points files, transformation). Compare with the map by swiping or flickering, then save a world file or warp to a new GeoTIFF. The QGIS Georeferencer stays available. This plugin is one function of QGIS Ribbon; if QGIS Ribbon is active, it provides the same function and this plugin steps aside.",
+   "tags": "georeferencing, raster, control points, swipe, world file",
+   "toggle": null,
+   "commands": [
+    {
+     "id": "ribbon.georef_starten",
+     "label": "Georeference"
+    },
+    {
+     "id": "ribbon.georef_anpassen",
+     "label": "Fit to Display"
+    },
+    {
+     "id": "ribbon.georef_verschieben",
+     "label": "Move Image"
+    },
+    {
+     "id": "ribbon.georef_skalieren",
+     "label": "Scale Image"
+    },
+    {
+     "id": "ribbon.georef_drehen",
+     "label": "Rotate Image"
+    },
+    {
+     "id": "ribbon.georef_links",
+     "label": "Rotate Left 90°"
+    },
+    {
+     "id": "ribbon.georef_rechts",
+     "label": "Rotate Right 90°"
+    },
+    {
+     "id": "ribbon.georef_waagerecht",
+     "label": "Flip Horizontally"
+    },
+    {
+     "id": "ribbon.georef_senkrecht",
+     "label": "Flip Vertically"
+    },
+    {
+     "id": "ribbon.georef_bild",
+     "label": "Show Image"
+    },
+    {
+     "id": "ribbon.georef_passpunkt",
+     "label": "Add Control Point"
+    },
+    {
+     "id": "ribbon.georef_wischen",
+     "label": "Swipe"
+    },
+    {
+     "id": "ribbon.georef_flimmern",
+     "label": "Flicker"
+    },
+    {
+     "id": "ribbon.georef_rueckgaengig",
+     "label": "Undo"
+    },
+    {
+     "id": "ribbon.georef_wiederholen",
+     "label": "Redo"
+    },
+    {
+     "id": "ribbon.georef_tabelle",
+     "label": "Control Point Table"
+    },
+    {
+     "id": "ribbon.georef_punkte_laden",
+     "label": "Load Points"
+    },
+    {
+     "id": "ribbon.georef_punkte_speichern",
+     "label": "Save Points"
+    },
+    {
+     "id": "ribbon.georef_speichern",
+     "label": "Save Georeference"
+    },
+    {
+     "id": "ribbon.georef_entzerren",
+     "label": "Warp to New File"
+    },
+    {
+     "id": "ribbon.georef_abbrechen",
+     "label": "Cancel"
+    }
+   ]
+  }
+ ]
+}

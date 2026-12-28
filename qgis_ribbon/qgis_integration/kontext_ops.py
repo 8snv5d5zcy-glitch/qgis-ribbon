@@ -21,7 +21,7 @@ from qgis.core import (Qgis, QgsColorRampShader, QgsCoordinateTransform, QgsCsEx
                        QgsRectangle, QgsStyle, QgsVectorTileLayer)
 
 from . import layer_ops
-from ..core.i18n import tr
+from ..kit.i18n import tr
 
 
 # -- Gruppen ----------------------------------------------------------------

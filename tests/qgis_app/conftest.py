@@ -216,6 +216,22 @@ else:
             native(obj)
         return mw
 
+    @pytest.fixture(autouse=True)
+    def no_rebuild_delays(monkeypatch):
+        """Katalog ohne Ruhezeit, Neuaufbau ohne Mindestabstand: Tests prüfen nach ``settle`` sofort.
+
+        Die Verzögerungen selbst prüft ``test_neuaufbau.py`` (setzt die Werte dort zurück).
+        """
+        from qgis_ribbon import plugin as _plugin
+        monkeypatch.setattr(_extensions, "DEBOUNCE_MS", 0)
+        monkeypatch.setattr(_plugin, "REBUILD_GAP_MS", 0)
+        monkeypatch.setattr(_plugin, "REBUILD_GAP_MAX_MS", 0)
+        # Anker der Aktivierungswache verschwinden mit ``deleteLater``, das nur eine laufende Schleife
+        # abarbeitet; Tests ohne Schleife ließen sie liegen und hielten Neuaufbauten späterer Tests auf.
+        # Darum jeder Test mit frischer Wache (die alte ruft nach ``stop`` nichts mehr auf)
+        from qgis_ribbon.kit import activation_guard
+        activation_guard.stop()
+
     @pytest.fixture
     def main_window(qgis_app):
         mw = build_main_window()

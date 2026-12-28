@@ -12,10 +12,10 @@ from qgis.PyQt.QtCore import QEvent, QPoint, QPointF, Qt
 from qgis.PyQt.QtGui import QMouseEvent
 from qgis.PyQt.QtWidgets import QApplication, QDockWidget, QWidget
 
-from qgis_ribbon.core import georef
+from qgis_ribbon.features.georef import core as georef
 from qgis_ribbon.plugin import RibbonPlugin
-from qgis_ribbon.qgis_integration import georef_commands, georef_ops, georef_session
-from qgis_ribbon.ui import georef_panel
+from qgis_ribbon.features.georef import commands as georef_commands, ops as georef_ops, session as georef_session
+from qgis_ribbon.features.georef import panel as georef_panel
 
 WIDTH, HEIGHT = 40, 30
 NO_MODS = Qt.KeyboardModifier.NoModifier
@@ -463,7 +463,7 @@ def test_cancel_during_warp_leaves_nothing_behind(fake_iface, session, tmp_path)
 
 def test_warp_dialog(fake_iface, settings, canvas, project, image, monkeypatch):
     from qgis.PyQt.QtWidgets import QDialog, QMessageBox
-    from qgis_ribbon.ui import georef_dialog
+    from qgis_ribbon.features.georef import dialog as georef_dialog
     original = QgsRasterLayer(image, "Blatt")
     project.addMapLayer(original)
     plugin = load(fake_iface, settings)

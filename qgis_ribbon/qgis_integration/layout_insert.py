@@ -20,7 +20,7 @@ from qgis.core import (Qgis, QgsApplication, QgsCoordinateTransform, QgsLayoutIt
 from qgis.PyQt.QtCore import QRectF, Qt
 from qgis.PyQt.QtGui import QColor, QIcon, QPixmap
 
-from ..core.i18n import tr
+from ..kit.i18n import tr
 from . import layer_ops, layout_ops
 from .custom_commands import GalleryEntry
 

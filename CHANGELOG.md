@@ -1,5 +1,33 @@
 # Changelog
 
+## 1.9.0 (2026-12-28)
+
+New
+
+- Map tabs: several maps in one project, each with its own map theme, extent, rotation and layer style.
+- Layout tabs: all layouts in one layout window.
+- Project view: start page with recent and pinned projects and templates.
+- Attribute table: its own contextual tab and keyboard navigation with zoom and flash.
+- Shape tools, your own dropdowns, menus and galleries, optionally the original QGIS names on the buttons.
+- Keyboard shortcuts managed directly in the ribbon, with export and import.
+- Georeferencing: swipe and flicker to compare the image with the map.
+- One settings dialog for the whole ribbon.
+
+Fixed
+
+- QGIS no longer crashes when a ribbon menu command runs while the ribbon is rebuilt.
+- QGIS no longer crashes when a large project is opened from a menu and a plugin adds commands while it loads.
+- QGIS no longer crashes when a tool is started by clicking a command search result.
+- On QGIS 4, the two Remove Vertices mesh commands, which crash QGIS, are no longer offered.
+- A changed fill color now shows up in the Layers panel right away.
+- The atlas takes over a new coverage layer, filter or sorting immediately.
+- Atlas features without a page name are listed as "Page n" instead of an empty line.
+- Check boxes in the Items panel of the layout window are visible in dark mode.
+- A maximized layout window stays on the screen it is on.
+- Buttons for plugin panels keep working after the toolbar context menu has been opened.
+- Gallery tiles are no longer cut off on QGIS 4.
+- Rotated images are georeferenced without a black area around them.
+
 ## 1.8.0 (2026-11-17)
 
 - Georeference in the map: Georeference in the Imagery tab now places an image directly in the map, without the QGIS Georeferencer window (which stays in the dropdown as QGIS Georeferencer). It works on a temporary copy of the active raster layer or of an image file; the image itself is not changed. The new contextual tab Georeference offers Fit to Display, Move, Scale and Rotate Image (drag in the map; Shift scales each axis freely, Ctrl rotates in steps of 15°, Esc cancels the drag), Rotate Left/Right 90°, Flip Horizontally/Vertically, Show Image, Opacity, Undo, Redo and Cancel. Closing the project, the classic interface or unloading the plugin cancel the session; the temporary layer is never saved with the project.

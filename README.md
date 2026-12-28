@@ -9,6 +9,9 @@ QGIS Ribbon replaces the toolbars of [QGIS](https://qgis.org) with a fully custo
 ## Features
 
 - **Tabs** Map, Insert, Analysis, View, Edit, Imagery, Share and Extensions; **contextual tabs** for vector layers, tables and rasters.
+- **Map tabs:** several maps in one project, each with its own map theme, extent, rotation and layer style.
+- **Layout tabs** (all layouts in one window), a **project start view** with recent and pinned projects, and a contextual tab with keyboard navigation for the **attribute table**.
+- **Keyboard shortcuts** managed in the ribbon, with export and import.
 - **Ribbon editor:** drag and drop commands into any group, create your own tabs and groups, hide and reorder, fully usable by keyboard, with undo.
 - **Georeference in the map:** move, scale and rotate an image right in the map, or set control points with snapping and live residuals (Helmert, affine, polynomial, thin plate spline, projective). Save a world file or warp to a new GeoTIFF; the QGIS Georeferencer stays available.
 - **Print layout window** with its own ribbon: tabs for the selected item, ready-made map, scale bar, north arrow and basic layout, export and atlas without panels, reports, templates and page sizes. It can be switched off separately.
@@ -100,7 +103,7 @@ Screenshots show map data from [Natural Earth](https://www.naturalearthdata.com)
 
 ## Deutsch
 
-QGIS Ribbon ersetzt die Werkzeugleisten von QGIS durch ein frei anpassbares Ribbon: Befehle in Tabs und Gruppen, Kontext-Tabs für den aktiven Layer, **Georeferenzieren direkt in der Karte** (Bild verschieben, skalieren, drehen oder Passpunkte setzen), ein eigenes Ribbon im **Layout-Fenster**, Schnellzugriffsleiste, Tastaturkürzel (Alt) und Befehlssuche. Das Ribbon lässt sich grafisch anpassen; Anordnungen lassen sich speichern und als Datei weitergeben. Die Oberfläche gibt es auf Deutsch und Englisch, sie folgt der Sprache von QGIS.
+QGIS Ribbon ersetzt die Werkzeugleisten von QGIS durch ein frei anpassbares Ribbon: Befehle in Tabs und Gruppen, Kontext-Tabs für den aktiven Layer, **Georeferenzieren direkt in der Karte** (Bild verschieben, skalieren, drehen oder Passpunkte setzen), ein eigenes Ribbon im **Layout-Fenster**, Schnellzugriffsleiste, Tastaturkürzel (Alt) und Befehlssuche. Dazu kommen Kartenreiter, Layout-Reiter, eine Start-Seite mit zuletzt benutzten Projekten, die Tastaturbedienung der Attributtabelle und die Verwaltung der Tastenkürzel. Das Ribbon lässt sich grafisch anpassen; Anordnungen lassen sich speichern und als Datei weitergeben. Die Oberfläche gibt es auf Deutsch und Englisch, sie folgt der Sprache von QGIS.
 
 - Installation: **Erweiterungen › Erweiterungen verwalten und installieren …**, nach *QGIS Ribbon* suchen, **Installieren**.
 - Anleitung: im Plugin unter **Hilfe › Erweiterungen › Anleitung QGIS Ribbon** oder hier: [qgis_ribbon/help/de/index.md](qgis_ribbon/help/de/index.md).

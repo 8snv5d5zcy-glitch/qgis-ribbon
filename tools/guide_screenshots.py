@@ -92,7 +92,7 @@ def run():
     try:
         os.makedirs(OUT, exist_ok=True)
         sys.path.insert(0, REPO)
-        from qgis_ribbon.core import i18n
+        from qgis_ribbon.kit import i18n
         i18n.set_language(LANG)
         from qgis_ribbon.plugin import RibbonPlugin
         from qgis_ribbon.ui import guide
@@ -208,21 +208,15 @@ def run():
 
         @shot("appearance_menu")
         def _():
-            from qgis.PyQt.QtWidgets import QMenu
-            menu = QMenu(w)
-            sub = w.add_design_menu(menu)
-            menu.popup(w.mapToGlobal(QPoint(420, 80)))
+            # Darstellung steht seit den Ribbon-Einstellungen im Dialog (Seite „Darstellung“)
+            dlg = w.settings_dialog("design")
+            dlg.resize(820, 580)
+            dlg.show()
+            settle(20)
+            pix = dlg.grab()
+            dlg.reject()
+            dlg.deleteLater()
             settle()
-            act = sub.menuAction()
-            menu.setActiveAction(act)
-            sub.popup(menu.mapToGlobal(menu.actionGeometry(act).topRight()))
-            settle()
-            rect = ribbon_rect()
-            bottom = popup_bottom(mw, [menu, sub]) + 8
-            pix = composed(mw, [menu, sub], QRect(0, rect.top(), mw.width(), bottom - rect.top()))
-            sub.hide()
-            menu.hide()
-            menu.deleteLater()
             return save(pix, "appearance_menu")
 
         @shot("quick_access_menu")
@@ -275,7 +269,7 @@ def run():
             # Die Datei wird direkt übergeben, damit kein Dateidialog aufgeht.
             import shutil
             from qgis.core import QgsRectangle
-            from qgis_ribbon.qgis_integration import georef_commands
+            from qgis_ribbon.features.georef import commands as georef_commands
             canvas = iface.mapCanvas()
             whole = canvas.extent()
             folder = tempfile.mkdtemp(prefix="ribbon_georef_")
@@ -308,7 +302,7 @@ def run():
                     session.add_point(col, row, ext.xMinimum() + col * sx + dx, ext.yMaximum() - row * sy + dy)
                 settle(10)
                 # Das Bedienfeld Passpunkte öffnet die Sitzung selbst; nur zeigen, falls es fehlt
-                from qgis_ribbon.ui import georef_panel
+                from qgis_ribbon.features.georef import panel as georef_panel
                 ctl = georef_panel.controller()
                 if ctl is None or ctl.panel is None or not ctl.panel.isVisible():
                     plugin.resolver.trigger(plugin.ribbon.commands["georef_tabelle"])
@@ -344,7 +338,7 @@ def run():
 
         @shot("keytip_dialog")
         def _():
-            return dialog_shot("keytip_dialog", w.keytip_dialog(), (760, 560))
+            return dialog_shot("keytip_dialog", w.settings_dialog("keyboard"), (820, 580))
 
         @shot("gallery_dialog")
         def _():

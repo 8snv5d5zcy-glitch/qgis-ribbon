@@ -4,7 +4,7 @@ from qgis.PyQt.QtWidgets import QAction, QApplication, QDockWidget, QMainWindow
 
 from qgis_ribbon.qgis_integration import builtin_commands
 from qgis_ribbon.qgis_integration.custom_commands import CommandEnv
-from qgis_ribbon.qgis_integration.signals import SignalHub
+from qgis_ribbon.kit.signals import SignalHub
 
 
 def settle():

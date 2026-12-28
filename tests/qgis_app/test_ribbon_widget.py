@@ -5,8 +5,8 @@ from qgis.PyQt.QtWidgets import QAction, QTabBar, QToolButton, QWidget
 
 from qgis_ribbon.core import config_loader
 from qgis_ribbon.qgis_integration.action_resolver import ActionResolver
-from qgis_ribbon.qgis_integration.signals import SignalHub
-from qgis_ribbon.ui import theme
+from qgis_ribbon.kit.signals import SignalHub
+from qgis_ribbon.kit import theme
 from qgis_ribbon.ui.ribbon_widget import RibbonTabBar, RibbonWidget
 
 

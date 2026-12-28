@@ -29,7 +29,7 @@ from qgis.PyQt.QtGui import QKeySequence
 from qgis.PyQt.QtWidgets import QAction, QDockWidget, QShortcut, QToolBar
 
 from ..core.inventory import build_inventory
-from ..core.i18n import tr
+from ..kit.i18n import tr
 
 DEFAULT_NAME = "qgis_inventory_live.json"
 

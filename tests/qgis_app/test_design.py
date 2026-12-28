@@ -6,10 +6,11 @@ from qgis.PyQt.QtGui import QColor, QIcon, QPixmap
 from qgis.PyQt.QtWidgets import QApplication, QLabel, QMenu, QToolButton
 
 from qgis_ribbon.core import extensions as ext
-from qgis_ribbon.core import theme_tokens
+from qgis_ribbon.kit import theme_tokens
 from qgis_ribbon.plugin import RibbonPlugin
 from qgis_ribbon.qgis_integration.user_settings import KEY_DESIGN_MODE, KEY_DESIGN_WHOLE
-from qgis_ribbon.ui import icons, theme
+from qgis_ribbon.ui import icons
+from qgis_ribbon.kit import theme
 from qgis_ribbon.ui.group_widget import COLLAPSED
 from qgis_ribbon.ui.keytips import KeyTipController
 from qgis_ribbon.ui.ribbon_widget import TEXT_WHOLE
@@ -40,10 +41,15 @@ def plugin(fake_iface, settings):
     theme._set_current(theme.themes().tokens("hell"), {"mode": "auto", "whole": False, "icons": True})
 
 
-def design_menu(w):
-    menu = QMenu()
-    sub = w.add_design_menu(menu)
-    return menu, {a.text(): a for a in sub.actions() if not a.isSeparator()}
+def design_page(w):
+    dlg = w.settings_dialog("design")
+    return dlg, dlg.page("design")
+
+
+def choose(combo, text):
+    index = combo.findText(text)
+    assert index >= 0, text
+    combo.setCurrentIndex(index)
 
 
 def pixel(icon, mode=QIcon.Mode.Normal):
@@ -60,21 +66,40 @@ def pixel(icon, mode=QIcon.Mode.Normal):
 def test_mode_switch_restyles_without_rebuild(plugin, settings):
     w = plugin.widget
     page = w.page("karte")
+    dlg, page_d = design_page(w)       # die Seite „Tastatur“ baut alle Tabs (Kürzel je Element)
     buttons = len(w.findChildren(QToolButton))
-    menu, actions = design_menu(w)
-    assert set(actions) >= {"Automatisch (wie QGIS)", "Hell", "Dunkel", "Akzent Moos", "Eigene Icons",
-                            "Animationen", TEXT_WHOLE}
-    actions["Dunkel"].trigger()
+    assert [page_d.mode.itemText(i) for i in range(page_d.mode.count())] == ["Automatisch (wie QGIS)", "Hell",
+                                                                             "Dunkel"]
+    assert page_d.accent.findText("Moos") >= 0
+    assert page_d.icons.text() == "Eigene Icons" and page_d.motion.text() == "Animationen"
+    assert page_d.whole.text() == TEXT_WHOLE and page_d.whole.isEnabled()
+    choose(page_d.mode, "Dunkel")                                  # wirkt sofort (Vorschau)
     settle()
     assert settings.value(KEY_DESIGN_MODE) == "dunkel"
     assert theme.current()["mode"] == "dunkel"
     assert theme.current()["win"] in w.styleSheet()
     assert theme.css("win") in plugin.toolbar.styleSheet()
     assert w.page("karte") is page and len(w.findChildren(QToolButton)) == buttons
-    actions["Akzent Kobalt"].trigger()
+    choose(page_d.accent, "Kobalt")
     settle()
     assert theme.current()["accent"] == "kobalt"
-    menu.deleteLater()
+    dlg.accept()
+    assert settings.value(KEY_DESIGN_MODE) == "dunkel"
+    dlg.deleteLater()
+
+
+def test_design_cancel_restores(plugin, settings):
+    w = plugin.widget
+    before = dict(plugin.themes.settings())
+    dlg, page_d = design_page(w)
+    choose(page_d.mode, "Dunkel")
+    page_d.motion.setChecked(not before["animations"])
+    settle()
+    assert theme.current()["mode"] == "dunkel"
+    dlg.reject()
+    settle()
+    assert plugin.themes.settings() == before
+    dlg.deleteLater()
 
 
 def test_icons_follow_theme_and_switch_off(plugin):
@@ -229,6 +254,53 @@ def test_whole_theme_applies_and_unload_restores(fake_iface, settings):
     theme._set_current(theme.themes().tokens("hell"), {"mode": "auto", "whole": False})
 
 
+def test_scrollbars_use_the_accent_everywhere_and_restore(fake_iface, settings):
+    """Rollbalken im Akzent: im Ribbon und in Dialogen immer, mit „ganz QGIS“ in allen Fenstern."""
+    app = QgsApplication.instance()
+    old = app.styleSheet()
+    app.setStyleSheet("QToolTip { margin: 0px; }")
+    dark = theme.themes().tokens("dunkel")
+    assert "QScrollBar::handle { background: %s;" % theme.css("acc", dark) in theme.widgets_qss(dark)
+    assert theme.css("bord", dark) not in theme.scrollbar_qss(dark)
+    p = RibbonPlugin(fake_iface, settings=settings)
+    loaded = False
+    try:
+        p.initGui()
+        loaded = True
+        settle()
+        assert app.styleSheet() == "QToolTip { margin: 0px; }"   # ohne „ganz QGIS“ unberührt
+        p.themes.set("mode", "dunkel")
+        p.themes.set("whole", True)
+        sheet = app.styleSheet()
+        assert sheet.startswith("QToolTip { margin: 0px; }\n" + MARKER)
+        assert "QScrollBar::handle { background: %s;" % theme.css("acc") in sheet
+        # Attributtabelle und andere Fenster außerhalb des Hauptfensters erreicht nur dieses Stylesheet
+        p.themes.set("whole", False)
+        assert app.styleSheet() == "QToolTip { margin: 0px; }"
+        # ein anderes Plugin hängt etwas an: bleibt beim Wechsel des Akzents und beim Abschalten erhalten
+        p.themes.set("whole", True)
+        app.setStyleSheet(app.styleSheet() + "\nQLabel#fremd { margin: 1px; }")
+        p.themes.set("mode", "hell")
+        sheet = app.styleSheet()
+        assert sheet.count(MARKER) == 1 and "QLabel#fremd { margin: 1px; }" in sheet
+        assert "QScrollBar::handle { background: %s;" % theme.css("acc") in sheet
+        p.themes.set("whole", False)
+        assert app.styleSheet() == "QToolTip { margin: 0px; }\nQLabel#fremd { margin: 1px; }"
+        app.setStyleSheet("QToolTip { margin: 0px; }")
+        p.themes.set("whole", True)
+        app.setStyleSheet(app.styleSheet() + "\nQLabel#fremd { margin: 1px; }")
+        p.unload()
+        loaded = False
+        settle()
+        assert app.styleSheet() == "QToolTip { margin: 0px; }\nQLabel#fremd { margin: 1px; }"
+    finally:
+        if loaded:
+            p.unload()
+            settle()
+        app.setStyleSheet(old)
+        theme._set_current(theme.themes().tokens("hell"), {"mode": "auto", "whole": False})
+
+
 def test_whole_theme_starts_on_when_saved(fake_iface, settings):
     settings.setValue(KEY_DESIGN_WHOLE, "true")
     mw = fake_iface.mainWindow()
@@ -283,7 +355,7 @@ def test_wide_groups_show_no_command_twice(plugin, fake_iface):
     splits = 0
     for i, tab in enumerate(w.tab_ids()):
         page = w.ensure_built(i)
-        page.available_width = lambda: 5000
+        page.available_width = lambda: 10000   # Gruppe Kartenthemen: Tab Karte unter 3.44 über 5000 px
         page.relayout(force=True)
         settle()
         for g in page.groups:
@@ -454,3 +526,175 @@ def test_icons_share_a_row_when_labels_are_gone(plugin, fake_iface):
     assert abs(switch.geometry().top() - kind.geometry().top()) < 3
     assert kind.geometry().left() > switch.geometry().right()
     assert group.width() == group.variants()[index][1]
+
+
+# Kontur für ganz QGIS, dunkel: Hinweis-Symbole im Layerbaum, Druckknöpfe
+
+def icon_lightness(icon):
+    """Mittlere Helligkeit der deckenden Pixel eines Icons (24 px)."""
+    img = icon.pixmap(QSize(24, 24)).toImage()
+    values = [img.pixelColor(x, y).lightness() for x in range(img.width()) for y in range(img.height())
+              if img.pixelColor(x, y).alpha() > 60]
+    return sum(values) / len(values)
+
+
+@pytest.fixture
+def indicator_layer():
+    """Speicherlayer im Projekt, dazu ein Indikator wie „Filter aktiv“ (QGIS-Icon)."""
+    from qgis.core import QgsProject, QgsVectorLayer
+
+    layer = QgsVectorLayer("Point?crs=EPSG:4326", "Hinweise", "memory")
+    QgsProject.instance().addMapLayer(layer)
+    yield layer
+    QgsProject.instance().removeMapLayer(layer.id())
+    settle()
+
+
+def add_indicator(view, layer, name="/mIndicatorFilter.svg"):
+    from qgis.core import QgsProject
+    from qgis.gui import QgsLayerTreeViewIndicator
+
+    node = QgsProject.instance().layerTreeRoot().findLayer(layer.id())
+    ind = QgsLayerTreeViewIndicator(view)
+    ind.setIcon(QgsApplication.getThemeIcon(name))
+    view.addIndicator(node, ind)
+    return node, ind
+
+
+def test_lighter_pixels_keep_alpha_and_hue():
+    from qgis_ribbon.ui.layer_tree_indicators import lighter_rgba
+
+    grey = lighter_rgba(0xB42C2C2C)          # Grau der QGIS-Indikatoren, 70 % deckend
+    assert grey >> 24 == 0xB4
+    assert QColor.fromRgba(grey).lightness() > 200
+    red = QColor.fromRgba(lighter_rgba(0xB49F0000))
+    assert red.red() > 200 and red.green() < red.red() and red.lightness() > 150   # bleibt rot, heller
+    assert lighter_rgba(0xFFE6E9ED) == 0xFFE6E9ED   # Helles bleibt
+    assert lighter_rgba(0x00000000) == 0x00000000
+
+
+def test_indicator_tint_follows_qgis_and_restores_exactly(fake_iface, indicator_layer):
+    from qgis_ribbon.ui.layer_tree_indicators import IndicatorTint
+
+    fake_iface.mainWindow().show()     # nachgezogen wird beim Zeichnen der sichtbaren Liste
+    view = fake_iface.layerTreeView()
+    view.show()
+    settle()
+    node, ind = add_indicator(view, indicator_layer)
+    original = ind.icon()
+    tint = IndicatorTint(view)
+    tint.install()
+    try:
+        assert ind.icon().cacheKey() != original.cacheKey()
+        assert icon_lightness(ind.icon()) > icon_lightness(original) + 80
+        # QGIS setzt das Icon neu (Indikator aktualisiert) und legt neue Indikatoren an
+        ind.setIcon(original)
+        _node, second = add_indicator(view, indicator_layer, "/mIndicatorMemory.svg")
+        second_original = second.icon()
+        settle()
+        assert icon_lightness(ind.icon()) > icon_lightness(original) + 80
+        assert second.icon().cacheKey() != second_original.cacheKey()
+    finally:
+        tint.restore()
+    assert ind.icon().cacheKey() == original.cacheKey()
+    assert second.icon().cacheKey() == second_original.cacheKey()
+    # Abgeschaltet: neue Icons bleiben, wie QGIS sie setzt
+    ind.setIcon(QgsApplication.getThemeIcon("/mIndicatorNotes.svg"))
+    settle()
+    assert ind.icon().cacheKey() == QgsApplication.getThemeIcon("/mIndicatorNotes.svg").cacheKey()
+    for i in (ind, second):
+        view.removeIndicator(node, i)
+
+
+def test_whole_dark_tints_indicators_only_in_dark_and_unload_restores(fake_iface, settings, indicator_layer):
+    view = fake_iface.layerTreeView()
+    node, ind = add_indicator(view, indicator_layer)
+    original = ind.icon().cacheKey()
+    p = RibbonPlugin(fake_iface, settings=settings)
+    p.initGui()
+    settle()
+    try:
+        p.themes.set("mode", "dunkel")
+        settle()
+        assert ind.icon().cacheKey() == original          # ohne Kontur für ganz QGIS: unverändert
+        p.themes.set("whole", True)
+        settle()
+        assert ind.icon().cacheKey() != original
+        p.themes.set("mode", "hell")
+        settle()
+        assert ind.icon().cacheKey() == original          # heller Modus: unverändert
+        p.themes.set("mode", "dunkel")
+        p.themes.set("accent", "kobalt")
+        settle()
+        assert ind.icon().cacheKey() != original
+        p.themes.set("whole", False)
+        settle()
+        assert ind.icon().cacheKey() == original
+        p.themes.set("whole", True)
+        settle()
+    finally:
+        p.unload()
+        settle()
+        theme._set_current(theme.themes().tokens("hell"), {"mode": "auto", "whole": False, "accent": ""})
+    assert ind.icon().cacheKey() == original
+    view.removeIndicator(node, ind)
+
+
+def test_whole_dark_styles_push_buttons_light_mode_unchanged():
+    from qgis_ribbon.ui.whole_theme import whole_qss
+
+    assert "QPushButton" not in whole_qss(theme.themes().tokens("hell"))
+    dark = whole_qss(theme.themes().tokens("dunkel"))
+    assert "QPushButton {" in dark and "QFrame#mOperatorsGroupBox QPushButton" in dark
+
+
+@pytest.mark.parametrize("style", ["Fusion", "windowsvista"])
+def test_expression_operator_buttons_readable_in_dark(plugin, fake_iface, style):
+    """Fläche aus dem Bild, Schrift aus der Palette des Knopfs.
+
+    Die Schrift wird nicht im Bild gesucht: Unter Windows zeichnet die
+    Plattform „offscreen“ keine Zeichen und kennt keine Schriften (jedes
+    Zeichen 17 px breit); die Breite der Knöpfe wird dann nicht geprüft.
+    „windowsvista“ ist der Stil von QGIS unter Windows (UI-Thema „default“),
+    nur dort vorhanden.
+    """
+    from qgis.gui import QgsExpressionBuilderDialog
+    from qgis.PyQt.QtGui import QPalette
+    from qgis.PyQt.QtWidgets import QFrame, QPushButton, QStyleFactory
+
+    from qgis_ribbon.ui.qt_compat import font_families
+
+    if style not in QStyleFactory.keys():
+        pytest.skip("Stil %s fehlt" % style)
+    fonts = bool(font_families())
+    old = QApplication.style().objectName()
+    QApplication.setStyle(style)
+    plugin.themes.set("mode", "dunkel")
+    plugin.themes.set("whole", True)
+    dlg = QgsExpressionBuilderDialog(None, "", fake_iface.mainWindow())
+    dlg.resize(800, 600)
+    dlg.show()
+    settle()
+    try:
+        frame = dlg.findChild(QFrame, "mOperatorsGroupBox")
+        buttons = frame.findChildren(QPushButton)
+        assert len(buttons) >= 10
+        surf = QColor(theme.current()["surf"][:7])
+        for btn in buttons:
+            if btn.text() == "'\\n'":
+                continue    # auch ohne Kontur breiter als der Knopf
+            # Platz für das Zeichen: Knopf breiter als Zeichen, Rand und Innenabstand
+            if fonts:
+                assert btn.width() >= btn.fontMetrics().horizontalAdvance(btn.text()) + 2 + 8, btn.text()
+            img = btn.grab().toImage()
+            corner = img.pixelColor(3, img.height() // 2)
+            assert abs(corner.lightness() - surf.lightness()) < 12, btn.text()   # dunkle Fläche
+            text = btn.palette().color(QPalette.ColorRole.ButtonText)
+            assert text.lightness() - surf.lightness() > 120, btn.text()          # helle Schrift
+        assert sum(b.width() for b in buttons) + 2 * (len(buttons) - 1) <= frame.width()
+    finally:
+        dlg.close()
+        dlg.deleteLater()
+        plugin.themes.set("whole", False)
+        QApplication.setStyle(old)
+        settle()

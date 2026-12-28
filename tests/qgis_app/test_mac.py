@@ -1,7 +1,7 @@
 """macOS: Kürzel ohne Systemkonflikte, ihre Schreibweise und die native Menüleiste."""
 import pytest
 
-from qgis_ribbon.core import i18n
+from qgis_ribbon.kit import i18n
 from qgis_ribbon.qgis_integration import menu_bar
 from qgis_ribbon.ui import keys
 

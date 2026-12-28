@@ -1,7 +1,7 @@
 """QGIS-Menüleiste ausblenden, Dropdown „QGIS-Menüs“ und Befehle für Einstellungsfenster."""
 import pytest
 from qgis.core import QgsApplication
-from qgis.PyQt.QtCore import Qt
+from qgis.PyQt.QtCore import QEvent, Qt
 from qgis.PyQt.QtGui import QKeySequence
 from qgis.PyQt.QtTest import QTest
 from qgis.PyQt.QtWidgets import QAction, QApplication, QMenu, QWidget
@@ -127,12 +127,13 @@ def test_plugin_hides_menu_bar_and_restores_it(fake_iface, settings):
     plugin.initGui()
     settle()
     assert not plugin.widget.menus_button.isVisibleTo(plugin.widget)
-    menu = QMenu()
-    plugin.widget.add_customize_actions(menu)
-    act = menu.findChild(QAction, "ribbon_hide_menubar")
-    assert act is not None and act.isCheckable() and not act.isChecked()
-    act.trigger()
-    menu.deleteLater()
+    dlg = plugin.widget.settings_dialog("general")
+    box = dlg.page("general").menubar
+    assert box.isEnabled() and not box.isChecked()
+    box.setChecked(True)
+    dlg.accept()
+    dlg.deleteLater()
+    QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
     layout(mw)
     assert bar.height() == 0
     assert UserSettings(settings).menubar_hidden()

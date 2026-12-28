@@ -7,7 +7,7 @@ import types
 import pytest
 from qgis.core import QgsApplication
 from qgis.PyQt.QtCore import QTimer
-from qgis.PyQt.QtWidgets import QAction, QDialog, QLabel, QMenu, QPushButton, QToolBar, QToolButton
+from qgis.PyQt.QtWidgets import QAction, QDialog, QDockWidget, QLabel, QMenu, QPushButton, QToolBar, QToolButton
 
 from qgis_ribbon.core import extensions as ext
 from qgis_ribbon.core.model import CommandRef, Menu, SubMenu
@@ -427,7 +427,7 @@ def test_plugin_action_with_qgis_like_name_is_found(fake_iface, settings, with_p
     p.initGui()
     settle()
     try:
-        cid = ext.plugin_id(ext.key("mPluginMenu", "Layout Panel", "Layout Panel"))
+        cid = ext.plugin_id(ext.key("mPluginMenu", "Layout Panel", "@mActionLayoutPanel"))   # objectName
         assert cid in p.ribbon.commands
         assert "Layout Panel" in group_labels(p)
         # QGIS selbst (gehört keinem Plugin) bleibt draußen
@@ -440,6 +440,92 @@ def test_plugin_action_with_qgis_like_name_is_found(fake_iface, settings, with_p
     finally:
         p.unload()
         settle()
+
+
+def test_panel_toggle_keeps_its_key_when_qgis_renames_it(fake_iface, settings, with_plugins):
+    """Plugin legt die Sichtbarkeits-Aktion seines Panels ins Menü und in die Leiste (wie Layout Publisher).
+
+    QGIS schreibt beim Kontextmenü der Leisten den Text dieser Aktion um; Schlüssel und Beschriftung
+    bleiben, ein Knopf im Schnellzugriff damit auch.
+    """
+    mw = fake_iface.mainWindow()
+    dock = QDockWidget("Layout Publisher", mw)
+    dock.setObjectName("LayoutPublisherDock")
+    toggle = dock.toggleViewAction()
+    sub = with_plugins["menu"].addMenu("Layout Publisher")
+    sub.addAction(toggle)
+    mw.findChild(QToolBar, "mPluginToolBar").addAction(toggle)
+    settle()
+    p = RibbonPlugin(fake_iface, settings=settings)
+    p.initGui()
+    settle()
+    try:
+        cid = ext.plugin_id(ext.key("mPluginMenu", "Layout Publisher", "@LayoutPublisherDock"))
+        assert cid in p.ribbon.commands
+        assert p.ribbon.commands[cid].label == "Layout Publisher"
+        # Schlüssel aus 1.8 (Text) wird umgeschrieben
+        assert p.catalog.aliases()[ext.key("mPluginMenu", "Layout Publisher", "Layout Publisher")] == (
+            ext.key("mPluginMenu", "Layout Publisher", "@LayoutPublisherDock"))
+        p.widget.add_to_quick_access(p.ribbon.commands[cid])
+        toggle.setText("Panel Layout Publisher")      # wie QGIS im Kontextmenü
+        p.catalog._rescan()
+        p._rebuild()
+        settle()
+        assert cid in p.ribbon.commands
+        assert p.ribbon.commands[cid].label == "Layout Publisher"
+        assert cid in [c.id for c in p.widget.quick.commands]
+    finally:
+        p.unload()
+        settle()
+        dock.deleteLater()
+
+
+def test_panel_toggle_with_own_text_keeps_it(fake_iface, settings, with_plugins):
+    """Eigener Text des Plugins an der Panel-Aktion bleibt Beschriftung und Altschlüssel."""
+    mw = fake_iface.mainWindow()
+    dock = QDockWidget("Publisher", mw)
+    dock.setObjectName("PublisherDock")
+    toggle = dock.toggleViewAction()
+    toggle.setText("Show Publisher Panel")
+    with_plugins["menu"].addMenu("Publisher").addAction(toggle)
+    settle()
+    p = RibbonPlugin(fake_iface, settings=settings)
+    p.initGui()
+    settle()
+    try:
+        cid = ext.plugin_id(ext.key("mPluginMenu", "Publisher", "@PublisherDock"))
+        assert p.ribbon.commands[cid].label == "Show Publisher Panel"
+        assert p.catalog.aliases()[ext.key("mPluginMenu", "Publisher", "Show Publisher Panel")] == (
+            ext.key("mPluginMenu", "Publisher", "@PublisherDock"))
+    finally:
+        p.unload()
+        settle()
+        dock.deleteLater()
+
+
+def test_panel_toggle_only_in_plugin_toolbar_keeps_its_key(fake_iface, settings, with_plugins):
+    """Panel-Aktion nur in der Plugin-Leiste: Schlüssel aus dem Panel, auch nach dem Umbenennen durch QGIS."""
+    mw = fake_iface.mainWindow()
+    dock = QDockWidget("Leistenpanel", mw)
+    dock.setObjectName("LeistenpanelDock")
+    toggle = dock.toggleViewAction()
+    mw.findChild(QToolBar, "mPluginToolBar").addAction(toggle)
+    settle()
+    p = RibbonPlugin(fake_iface, settings=settings)
+    p.initGui()
+    settle()
+    try:
+        keys = [k for k in found_keys(p) if "LeistenpanelDock" in k]
+        assert keys == [ext.key("toolbar", "mPluginToolBar", "@LeistenpanelDock")]
+        toggle.setText("Bedienfeld Leistenpanel")
+        p.catalog._rescan()
+        settle()
+        assert [k for k in found_keys(p) if "Leistenpanel" in k] == keys
+        assert [f.label for f in p.catalog.found if f.key == keys[0]] == ["Leistenpanel"]
+    finally:
+        p.unload()
+        settle()
+        dock.deleteLater()
 
 
 def test_plugin_action_in_qgis_menu_and_toolbar_is_found(plugin, fake_iface, monkeypatch):
@@ -689,7 +775,7 @@ def test_plugin_icons_keep_their_size_in_large_buttons(fake_iface, settings, wit
     """SVG skaliert auf die Größe des großen Buttons; Pixelbilder bleiben in ihrer Größe (nie vergrößert)."""
     from qgis.PyQt.QtCore import QSize
     from qgis.PyQt.QtGui import QColor, QIcon, QPixmap
-    from qgis_ribbon.ui import theme
+    from qgis_ribbon.kit import theme
     svg = tmp_path / "icon.svg"
     svg.write_text(SVG)
     png = tmp_path / "icon16.png"
@@ -917,7 +1003,7 @@ def test_scripts_without_own_icon_get_the_kontur_motif(fake_iface, settings, tmp
 
         gear = QIcon(reg.algorithmById("script:ohne_icon").icon())
         assert shown("verarbeitung:script:mit_icon") == {"#ff0000"}           # eigenes Icon bleibt
-        from qgis_ribbon.ui import theme
+        from qgis_ribbon.kit import theme
         assert theme.current()["text"].lower()[:7] in shown("verarbeitung:script:ohne_icon")   # Kontur-Motiv
         # Eigene Icons aus: QGIS-Icon (Zahnrad) statt Motiv
         p.themes.set("icons", False)
@@ -1157,3 +1243,232 @@ def test_rebuild_waits_for_open_menu(plugin, fake_iface, with_plugins):
     popup.close()
     settle()
     assert plugin.widget is not widget
+
+
+def test_rebuild_waits_for_project_read(plugin, fake_iface, with_plugins):
+    """Während ein Projekt gelesen wird (z. B. aus einer Menüaktion des Ribbons), kein Neuaufbau (Bugliste 8)."""
+    from qgis.core import QgsProject
+    from qgis.PyQt.QtXml import QDomDocument
+    project = QgsProject.instance()
+    widget = plugin.widget
+    project.layerLoaded.emit(0, 3)
+    reloader_menu(with_plugins).addAction(QAction("Neu beim Laden", fake_iface.mainWindow()))
+    settle()
+    assert plugin.widget is widget                      # Lesen läuft: nichts abgebaut
+    project.layerLoaded.emit(1, 3)
+    settle()
+    assert plugin.widget is widget
+    project.readProject.emit(QDomDocument())
+    assert plugin.widget is widget                      # auch nicht im selben Aufruf
+    settle()
+    assert plugin.widget is not widget                  # danach nachgeholt
+
+
+def test_no_rebuild_after_project_read_without_request(plugin):
+    from qgis.core import QgsProject
+    from qgis.PyQt.QtXml import QDomDocument
+    project = QgsProject.instance()
+    widget = plugin.widget
+    project.layerLoaded.emit(0, 1)
+    project.readProject.emit(QDomDocument())
+    settle()
+    assert plugin.widget is widget
+
+
+# Stabile Schlüssel (objectName statt Texte)
+def named_plugin(mw, title="Vermesser", texts=("Messen", "Optionen"), names=("vm_messen", "vm_optionen")):
+    sub, acts = add_plugin(mw, plugin_menu(mw), title, list(texts))
+    for act, name in zip(acts, names):
+        act.setObjectName(name)
+    settle()
+    return sub, acts
+
+
+def test_old_text_keys_are_rewritten_to_object_names(fake_iface, settings):
+    from qgis_ribbon.qgis_integration.user_settings import KEY_KEYTIPS, KEY_SAVED
+    named_plugin(fake_iface.mainWindow())
+    old = ext.plugin_id(ext.key("mPluginMenu", "Vermesser", "Messen"))          # Schlüssel aus 1.8
+    new = ext.plugin_id(ext.key("mPluginMenu", "Vermesser", "@vm_messen"))
+    settings.setValue(KEY_LAYOUT, json.dumps(tool_layout(old)))
+    settings.setValue(KEY_QUICK_ACCESS, "neues_projekt,%s" % old)
+    settings.setValue(KEY_KEYTIPS, json.dumps({"eigener_tab_1/" + old: "VM"}))
+    settings.setValue(KEY_SAVED, json.dumps({"Alt": {"layout": tool_layout(old), "quick_access": [old]}}))
+    p = RibbonPlugin(fake_iface, settings=settings)
+    p.initGui()
+    settle()
+    try:
+        assert old not in p.ribbon.commands and new in p.ribbon.commands
+        group = p.ribbon.tab("eigener_tab_1").groups[0]
+        assert [e.command.id for e in group.elements] == [new]
+        assert new in settings.value(KEY_QUICK_ACCESS)
+        assert old not in settings.value(KEY_LAYOUT) and new in settings.value(KEY_LAYOUT)
+        assert json.loads(settings.value(KEY_KEYTIPS)) == {"eigener_tab_1/" + new: "VM"}
+        assert json.loads(settings.value(KEY_SAVED))["Alt"]["quick_access"] == [new]
+    finally:
+        p.unload()
+        settle()
+
+
+def test_text_change_keeps_entry(fake_iface, settings):
+    """Sprachwechsel bzw. umbenannter Eintrag: Schlüssel aus dem objectName bleibt, Eintrag bleibt in der Gruppe."""
+    _sub, acts = named_plugin(fake_iface.mainWindow())
+    new = ext.plugin_id(ext.key("mPluginMenu", "Vermesser", "@vm_messen"))
+    settings.setValue(KEY_LAYOUT, json.dumps(tool_layout(new)))
+    settings.setValue(KEY_QUICK_ACCESS, new)
+    p = RibbonPlugin(fake_iface, settings=settings)
+    p.initGui()
+    settle()
+    try:
+        acts[0].setText("Measure")
+        p.catalog.scan()
+        p.request_rebuild()
+        settle()
+        assert p.ribbon.commands[new].label == "Measure"
+        assert [e.command.id for e in p.ribbon.tab("eigener_tab_1").groups[0].elements] == [new]
+        assert settings.value(KEY_QUICK_ACCESS) == new
+    finally:
+        p.unload()
+        settle()
+
+
+def test_fallback_for_renamed_submenu_without_object_name(fake_iface, settings):
+    """Untermenü ohne objectName mit neuem Titel: Eintrag mit objectName wird über den letzten Teil gefunden."""
+    named_plugin(fake_iface.mainWindow(), title="Surveyor")
+    stored = ext.plugin_id(ext.key("mPluginMenu", "Vermesser", "@vm_messen"))
+    now = ext.plugin_id(ext.key("mPluginMenu", "Surveyor", "@vm_messen"))
+    settings.setValue(KEY_QUICK_ACCESS, stored)
+    p = RibbonPlugin(fake_iface, settings=settings)
+    p.initGui()
+    settle()
+    try:
+        assert settings.value(KEY_QUICK_ACCESS) == now
+    finally:
+        p.unload()
+        settle()
+    # Gleiche Sprache beim nächsten Start: kein Rückfall mehr (deinstalliertes Plugin bleibt Platzhalter)
+    settings.setValue(KEY_QUICK_ACCESS, stored)
+    p = RibbonPlugin(fake_iface, settings=settings)
+    p.initGui()
+    settle()
+    try:
+        assert settings.value(KEY_QUICK_ACCESS) == stored
+    finally:
+        p.unload()
+        settle()
+
+
+def test_duplicate_object_names_keep_text_keys(fake_iface, settings):
+    named_plugin(fake_iface.mainWindow(), names=("gleich", "gleich"))
+    p = RibbonPlugin(fake_iface, settings=settings)
+    p.initGui()
+    settle()
+    try:
+        keys = found_keys(p)
+        assert ext.key("mPluginMenu", "Vermesser", "Messen") in keys
+        assert ext.key("mPluginMenu", "Vermesser", "Optionen") in keys
+    finally:
+        p.unload()
+        settle()
+
+
+def test_extension_groups_collapse_directly(fake_iface, settings):
+    """Tab Erweiterungen: bei Platzmangel große Buttons, dann gleich eingeklappt (keine 16-px-Icons)."""
+    from qgis.PyQt.QtGui import QIcon
+    from qgis.PyQt.QtWidgets import QStyle
+    from qgis_ribbon.ui.group_widget import COLLAPSED
+    mw = fake_iface.mainWindow()
+    menu = plugin_menu(mw)
+    icon = mw.style().standardIcon(QStyle.StandardPixmap.SP_DialogSaveButton)
+    for n in range(8):
+        _sub, acts = add_plugin(mw, menu, "Plugin %d" % n, ["Erster %d" % n, "Zweiter %d" % n, "Dritter %d" % n])
+        acts[0].setIcon(icon if n % 2 == 0 else QIcon())
+    settle()
+    p = RibbonPlugin(fake_iface, settings=settings)
+    p.initGui()
+    settle()
+    try:
+        w = p.widget
+        w.select_tab("erweiterungen")
+        settle()
+        page = w.page("erweiterungen")
+        for g in page.groups:
+            assert g.direct
+            modes = [m for m, _w in g.variants()]
+            # Nur eingeklappt oder große Buttons: keine Stufe mit mittleren oder kleinen
+            assert all(m == COLLAPSED or all(x == "large" for x in m) for m in modes), (g.group.id, modes)
+        from qgis_ribbon.kit import theme
+        gs = page.groups
+        # Platz für die erste Gruppe in voller Breite, alle anderen eingeklappt
+        room = (gs[0].variants()[gs[0].ideal_index()][1] + sum(g.variants()[0][1] for g in gs[1:])
+                + theme.GROUP_GAP * (len(gs) - 1) + 2)
+        page.available_width = lambda: room
+        page.relayout(force=True)
+        settle()
+        collapsed = w.collapsed_groups("erweiterungen")
+        assert collapsed and collapsed[-1] is page.groups[-1]          # von rechts
+        assert not page.groups[0].collapsed                             # links unverändert
+        for g in collapsed:
+            assert not g.collapse_button.icon().isNull()                # Icon der ersten Aktion bzw. allgemeines
+        fired = []
+        last = collapsed[-1]
+        target = [a for a in mw.findChildren(QAction) if a.text() == "Dritter 7"][0]
+        target.triggered.connect(lambda: fired.append(1))
+        assert last.open_popup()
+        settle()
+        btn = [b for b in last.popup.findChildren(QToolButton) if b.defaultAction() is not None
+               and b.defaultAction().text() == "Dritter 7"][0]
+        btn.click()
+        settle()
+        assert fired == [1]
+    finally:
+        p.unload()
+        settle()
+
+
+def test_other_tabs_keep_intermediate_steps(plugin):
+    page = plugin.widget.ensure_built(plugin.widget.tab_ids().index("karte"))
+    assert not any(g.direct for g in page.groups)
+    assert any(len(g.variants()) > 2 for g in page.groups)
+
+
+def test_owner_prefers_shallowest_holder(monkeypatch):
+    """Ein Plugin mit einer Liste aller Aktionen nimmt dem eigentlichen Besitzer die Aktion nicht weg."""
+    from qgis import utils
+
+    from qgis_ribbon.qgis_integration.extensions import _owners
+    act = QAction("Wert", None)
+    hoarder = type("Plugin", (), {})()
+    hoarder.alle = [[act]]                            # Tiefe 2
+    owner = type("Plugin", (), {})()
+    owner.action = act                                # Tiefe 1
+    monkeypatch.setattr(utils, "plugins", {"hoarder": hoarder, "owner": owner})
+    assert _owners()[id(act)][0] == "owner"
+
+
+def test_owner_stays_when_search_loses_it(monkeypatch):
+    """Sieht die Suche den Besitzer einmal nicht, bleibt die Gruppe (kein Neuaufbau durch flüchtige Werte)."""
+    from qgis import utils
+
+    from qgis_ribbon.qgis_integration import extensions
+    act = QAction("Wert", None)
+    obj = type("Plugin", (), {})()
+    obj.action = act
+    monkeypatch.setattr(utils, "plugins", {"demo_plugin": obj})
+    cat = extensions.ExtensionCatalog(None, None, None)
+    assert cat._owner(act) == "demo_plugin"
+    obj.action = None                                 # Plugin tauscht das Attribut kurz aus
+    cat._owner_map = None
+    assert cat._owner(act) == "demo_plugin"
+    other = QAction("Anderes", None)
+    assert cat._owner(other) is None
+
+
+def test_plugin_name_keeps_last_read_name(monkeypatch):
+    """Metadaten kurz nicht lesbar (``__error__``): der zuletzt gelesene Name gilt, nicht der Paketname."""
+    from qgis import utils
+
+    from qgis_ribbon.qgis_integration import extensions
+    names = iter(["Value Tool", "__error__"])
+    monkeypatch.setattr(utils, "pluginMetadata", lambda key, fct: next(names), raising=False)
+    assert extensions._plugin_name("valuetool_x", utils) == "Value Tool"
+    assert extensions._plugin_name("valuetool_x", utils) == "Value Tool"

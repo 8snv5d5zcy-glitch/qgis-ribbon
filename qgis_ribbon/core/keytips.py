@@ -22,7 +22,7 @@ automatischen Vergabe vor (``fixed``). Sie hängen an stabilen Schlüsseln:
 """
 
 import string
-from .i18n import tr
+from ..kit.i18n import tr
 
 LETTERS = string.ascii_uppercase
 MAX_LEN = 2

@@ -16,6 +16,12 @@ Die Gruppen des Tabs Erweiterungen verhalten sich wie alle anderen Gruppen: Sie 
 
 Im Layout-Fenster gibt es den Tab ebenfalls, nur wenn Plugins eigene Befehle in dessen Leisten legen, siehe [Ribbon im Layout-Fenster](layout.md).
 
+## Felder aus Plugin-Leisten
+
+Hat ein Plugin in seiner Werkzeugleiste eine Auswahlliste (auch für Layer oder Felder) oder ein Zahlenfeld, zeigt der Tab Erweiterungen ein gleiches Feld. Eine Wahl dort übernimmt das Plugin wie einen Klick in seiner Leiste, und ändert das Plugin den Wert, folgt das Feld im Ribbon. Für andere Felder, etwa ein Textfeld, gibt es den Knopf **Leiste anzeigen**: Er zeigt die Leiste des Plugins kurz unter dem Knopf; ein Klick daneben schließt sie wieder.
+
+Ist das Fenster schmal, klappen die Plugin-Gruppen von rechts direkt zu einem großen Knopf mit dem Icon des Plugins zusammen; ein Klick darauf zeigt alle Befehle der Gruppe.
+
 ## Plugin-Befehle in eigenen Gruppen
 
 Im Editor listet der Filter **Erweiterungen (Plugins)** alle Plugin-Befehle. Sie lassen sich in jede Gruppe oder in die Schnellzugriffsleiste ziehen.

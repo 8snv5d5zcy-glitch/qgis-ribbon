@@ -28,9 +28,10 @@ from qgis.PyQt.QtWidgets import QApplication, QLabel
 
 from ..core import keytips
 from .controls.buttons import activate_button
-from ..core.i18n import tr
+from ..kit.i18n import tr
 from .qt_compat import APP_FILTER
-from . import theme
+from ..kit import activation_guard, theme
+from ..kit import lifetime
 
 # Mitte des Icons eines mittleren Buttons (Rand plus halbe Icongröße)
 MEDIUM_ICON_X = 4 + theme.SMALL_ICON // 2
@@ -331,6 +332,7 @@ class KeyTipController(QObject):
             self.typed = ""
             return
         self.exit()
+        activation_guard.anchor()     # kein Neuaufbau, solange der Befehl läuft (auch verschachtelt)
         item.activate()
 
     def _focus_search(self):
@@ -384,7 +386,7 @@ class KeyTipController(QObject):
         for label in self.labels:
             try:
                 label.hide()
-                label.deleteLater()
+                lifetime.dispose(label)
             except RuntimeError:
                 pass
         self.labels = []

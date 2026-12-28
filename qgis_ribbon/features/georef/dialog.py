@@ -6,8 +6,8 @@ from qgis.core import Qgis, QgsCoordinateReferenceSystem, QgsProject
 from qgis.gui import QgsFileWidget, QgsProjectionSelectionWidget
 from qgis.PyQt.QtWidgets import QComboBox, QDialog, QDialogButtonBox, QFormLayout, QMessageBox, QVBoxLayout
 
-from ..core.i18n import tr
-from ..qgis_integration import georef_session
+from ...kit.i18n import tr
+from . import session as georef_session
 
 
 def resampling_names():
@@ -90,5 +90,5 @@ def open_dialog(env, session):
 
 
 def georef_entzerren(env, command):
-    from ..qgis_integration.georef_commands import SessionAction
+    from .commands import SessionAction
     return env.keep(SessionAction(env, command.label, lambda s, _c: open_dialog(env, s)))

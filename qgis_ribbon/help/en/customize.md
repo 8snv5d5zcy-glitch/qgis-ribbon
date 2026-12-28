@@ -6,7 +6,7 @@ Everything in the ribbon can be changed: hide, delete, rename or reorder tabs an
 
 ## The editor
 
-**Customize Ribbon …** in the ▾ menu of the Quick Access Toolbar or in the right-click menu of the ribbon opens the editor. It looks like the ribbon itself.
+**Customize Ribbon …** in the right-click menu of the ribbon opens the editor. It looks like the ribbon itself.
 
 ![Customize Ribbon](../images/en/editor.png)
 
@@ -66,9 +66,28 @@ The dropdowns of split buttons and menus can be filled as well, for example **Ad
 
 **Customize Dropdown …** in the properties of the button sets items and order, in the same dialog as for galleries. Commands of other plugins can be chosen here too. The change applies wherever the button appears and can be undone in the editor. If a plugin is missing later, its item is hidden until the plugin is loaded again.
 
+## Custom dropdowns, menus and galleries
+
+In the editor, any single button can become a dropdown, a menu or a gallery. The three forms differ like this:
+
+- **Dropdown** (split button): the button keeps its command. A click runs it, the arrow ▾ next to it opens the list of further commands. Label and icon come from the main command.
+- **Menu:** the whole button only opens the list and runs nothing itself. It has a label of its own and shows the icon of one of its items.
+- **Gallery:** the button opens a panel of icon tiles (2 to 6 columns). This suits many similar commands you recognize by their icon. Galleries directly in the ribbon, whose tiles show without opening, remain reserved for the shipped ones.
+
+To make one:
+
+1. In the editor, right-click the button and choose **As Dropdown …**, **As Menu …** or **As Gallery …**. The same buttons are in the properties under **Turn into**.
+2. In the dialog that follows, choose and order the items, as for galleries. **Cancel** leaves the button as it was.
+
+Dragging is quicker: drag a command from the palette or another tile onto the middle of a single button. On release, the editor asks whether to make a dropdown, a menu or a gallery from both, or to insert the command next to it.
+
+In the properties of a custom dropdown you can change the **Form** (the items stay), for menus and galleries the **Label** (also with F2) and the **Icon**, chosen from the items, and for galleries the **Columns**. **Customize Dropdown …** changes the items; in the ribbon, right-clicking a custom menu or gallery offers the same. **Back to Single Button** makes the button single again and asks whether the remaining items stay in the group as buttons.
+
+Only buttons can go in, no controls, galleries or menus, so dropdowns cannot be nested. Every step can be undone. Custom dropdowns belong to the group they are in: they are saved, exported and imported with the arrangement and disappear when the group is reset or deleted.
+
 ## Arrangements
 
-The submenu **Arrangements** in the ▾ menu and in the right-click menu manages your arrangements:
+The submenu **Arrangements** in the right-click menu manages your arrangements:
 
 - The arrangement loaded or saved last is the current one; it is checked. **Save Arrangement “…”** writes changes back into it without asking. Without a current arrangement the entry reads **Save Arrangement …** and asks for a name.
 - **Save Current Arrangement As …** creates a new arrangement. If the name exists already, the ribbon asks whether to overwrite it.

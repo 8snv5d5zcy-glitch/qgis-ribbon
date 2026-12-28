@@ -35,4 +35,4 @@ def test_switch_is_the_first_item_of_the_group():
     assert [c.id for c in iter_commands(group.elements[0])] == ["beschriftungsklassen"]
     switch = ribbon.commands["beschriftungsklassen"]
     assert switch.source.get("id") == "ribbon.beschriftung_klassen_schalten"
-    assert switch.enabled_when == ("active_layer_is_vector",)
+    assert switch.enabled_when == ("active_layer_is_vector", "single_layer")

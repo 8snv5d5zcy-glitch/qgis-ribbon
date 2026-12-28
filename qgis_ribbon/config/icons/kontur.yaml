@@ -99,6 +99,16 @@ motive:
       - '<path d="M9.5 11.5l5 5M14.5 11.5l-5 5" transform="translate(0.6 0.6) scale(0.78)"/>'
       - '<path d="M14.5 16.5l4-2 4 2-4 2z"/>'
       - '<path d="M14.5 19.5l4 2 4-2"/>'
+  als_kartenansicht:
+    f:
+      - '<path d="M2.8 6a2 2 0 0 1 2-2h14.4a2 2 0 0 1 2 2v2.5H2.8z" transform="translate(0.6 0.6) scale(0.78)"/>'
+    k:
+      - '<rect x="2.8" y="4" width="18.4" height="16" rx="2" transform="translate(0.6 0.6) scale(0.78)"/>'
+      - '<path d="M2.8 8.5h18.4" transform="translate(0.6 0.6) scale(0.78)"/>'
+    a:
+      - '<path d="M5.5 6.3h.1M8 6.3h.1" transform="translate(0.6 0.6) scale(0.78)"/>'
+      - '<path d="M14.3 18.5s1.7-3 4.2-3 4.2 3 4.2 3-1.7 3-4.2 3-4.2-3-4.2-3z"/>'
+      - '<circle cx="18.5" cy="18.5" r="1.1"/>'
   angepinnte_hervorheben:
     f:
       - '<rect x="2.5" y="3" width="15.5" height="18" rx="2" transform="translate(0.6 0.6) scale(0.78)"/>'
@@ -343,6 +353,20 @@ motive:
       - '<rect x="3.5" y="3.5" width="17" height="17" rx="2" stroke-dasharray="2.4 2.2"/>'
     a:
       - '<path d="M8 9.5h8.5L14 7M16 14.5H7.5L10 17"/>'
+  baum_aufklappen:
+    k:
+      - '<path d="M4 4.5h8" transform="translate(0.6 0.6) scale(0.78)"/>'
+      - '<path d="M6.5 7v11.5h3.5M6.5 12h3.5" transform="translate(0.6 0.6) scale(0.78)"/>'
+      - '<path d="M13 12h7M13 18.5h7" transform="translate(0.6 0.6) scale(0.78)"/>'
+    a:
+      - '<path d="M18.5 14.5v8M14.5 18.5h8"/>'
+  baum_zuklappen:
+    k:
+      - '<path d="M4 4.5h8" transform="translate(0.6 0.6) scale(0.78)"/>'
+      - '<path d="M6.5 7v11.5h3.5M6.5 12h3.5" transform="translate(0.6 0.6) scale(0.78)"/>'
+      - '<path d="M13 12h7M13 18.5h7" transform="translate(0.6 0.6) scale(0.78)"/>'
+    a:
+      - '<path d="M14.5 18.5h8"/>'
   bearbeiten:
     f:
       - '<path d="M15.6 4.4l4 4L9 19H5v-4z"/>'
@@ -675,6 +699,23 @@ motive:
       - '<circle cx="13.5" cy="6" r="1.3"/>'
       - '<rect x="2.5" y="17.5" width="3" height="3" rx="0.6"/>'
       - '<rect x="18.5" y="4.5" width="3" height="3" rx="0.6"/>'
+  digitalisieren_form:
+    k:
+      - '<circle cx="8.5" cy="9" r="5"/>'
+    a:
+      - '<rect x="11.5" y="11.5" width="9" height="9" rx="1"/>'
+  digitalisieren_kurve:
+    k:
+      - '<path d="M4 18A9 9 0 0 1 20 18"/>'
+    a:
+      - '<rect x="2.5" y="16.5" width="3" height="3" rx="0.6"/>'
+      - '<rect x="10.5" y="7.5" width="3" height="3" rx="0.6"/>'
+      - '<rect x="18.5" y="16.5" width="3" height="3" rx="0.6"/>'
+  digitalisieren_laufend:
+    k:
+      - '<path d="M3.5 17c2-4 3.5-4 5 0s3.5 4 5 0 3.5-9 7-11"/>'
+    a:
+      - '<path d="M19.8 13.2l2.4 2.4-5.6 5.6h-2.4v-2.4z"/>'
   digitalisieren_nurbs:
     k:
       - '<path d="M4 18c2.5-8 5-11 8-6s5.5 2 8-6"/>'
@@ -1083,6 +1124,14 @@ motive:
       - '<path d="M3.5 4.5h17l-6.6 7.8v6.2L10 20.5v-8.2z"/>'
     k:
       - '<path d="M3.5 4.5h17l-6.6 7.8v6.2L10 20.5v-8.2z"/>'
+  filter_ausdruck:
+    f:
+      - '<path d="M3.5 4.5h17l-6.6 7.8v6.2L10 20.5v-8.2z" transform="translate(0.6 0.6) scale(0.78)"/>'
+    k:
+      - '<path d="M3.5 4.5h17l-6.6 7.8v6.2L10 20.5v-8.2z" transform="translate(0.6 0.6) scale(0.78)"/>'
+    a:
+      - '<path d="M15.6 14.6c-1.6 1.6-1.6 6.2 0 7.8M21.4 14.6c1.6 1.6 1.6 6.2 0 7.8"/>'
+      - '<path d="M17 16.8l3 3.4M20 16.8l-3 3.4"/>'
   fixieren:
     f:
       - '<rect x="5" y="10.5" width="14" height="10" rx="2"/>'
@@ -1099,6 +1148,123 @@ motive:
       - '<path d="M3 16.8l9 4.5 9-4.5"/>'
     a:
       - '<path d="M12 3.5l9 4.5-9 4.5-9-4.5z" stroke-dasharray="2.4 2.2"/>'
+  form_ellipse_ausdehnung:
+    k:
+      - '<ellipse cx="12" cy="12" rx="9" ry="5.5"/>'
+    a:
+      - '<rect x="3" y="6.5" width="18" height="11" stroke-dasharray="2.4 2.2"/>'
+      - '<rect x="1.5" y="5.0" width="3" height="3" rx="0.6"/>'
+      - '<rect x="19.5" y="16.0" width="3" height="3" rx="0.6"/>'
+  form_ellipse_brennpunkte:
+    k:
+      - '<ellipse cx="12" cy="12" rx="9" ry="5.5"/>'
+    a:
+      - '<path d="M4.9 12L12 6.5l7.1 5.5" stroke-dasharray="2.4 2.2"/>'
+      - '<rect x="3.4" y="10.5" width="3" height="3" rx="0.6"/>'
+      - '<rect x="17.6" y="10.5" width="3" height="3" rx="0.6"/>'
+      - '<rect x="10.5" y="5.0" width="3" height="3" rx="0.6"/>'
+  form_ellipse_mittelpunkt_2_punkte:
+    k:
+      - '<ellipse cx="12" cy="12" rx="9" ry="5.5"/>'
+    a:
+      - '<rect x="10.5" y="10.5" width="3" height="3" rx="0.6"/>'
+      - '<rect x="19.5" y="10.5" width="3" height="3" rx="0.6"/>'
+      - '<rect x="10.5" y="5.0" width="3" height="3" rx="0.6"/>'
+  form_ellipse_mittelpunkt_punkt:
+    k:
+      - '<ellipse cx="12" cy="12" rx="9" ry="5.5"/>'
+    a:
+      - '<path d="M12 12l9 5.5" stroke-dasharray="2.4 2.2"/>'
+      - '<rect x="10.5" y="10.5" width="3" height="3" rx="0.6"/>'
+      - '<rect x="19.5" y="16.0" width="3" height="3" rx="0.6"/>'
+  form_kreis_2_punkte:
+    k:
+      - '<circle cx="12" cy="12" r="8"/>'
+    a:
+      - '<path d="M4 12h16" stroke-dasharray="2.4 2.2"/>'
+      - '<rect x="2.5" y="10.5" width="3" height="3" rx="0.6"/>'
+      - '<rect x="18.5" y="10.5" width="3" height="3" rx="0.6"/>'
+  form_kreis_2_tangenten_punkt:
+    k:
+      - '<circle cx="13.5" cy="10.5" r="5.5"/>'
+    a:
+      - '<path d="M3 16h18.5M8 2.5V21"/>'
+      - '<rect x="15.9" y="5.1" width="3" height="3" rx="0.6"/>'
+  form_kreis_3_punkte:
+    k:
+      - '<circle cx="12" cy="12" r="8"/>'
+    a:
+      - '<rect x="10.5" y="2.5" width="3" height="3" rx="0.6"/>'
+      - '<rect x="3.57" y="14.5" width="3" height="3" rx="0.6"/>'
+      - '<rect x="17.43" y="14.5" width="3" height="3" rx="0.6"/>'
+  form_kreis_3_tangenten:
+    k:
+      - '<circle cx="12" cy="14.5" r="5.5"/>'
+    a:
+      - '<path d="M12 3.5L21.5 20h-19z"/>'
+  form_kreis_mittelpunkt:
+    k:
+      - '<circle cx="12" cy="12" r="8"/>'
+    a:
+      - '<path d="M12 12l5.66-5.66" stroke-dasharray="2.4 2.2"/>'
+      - '<rect x="10.5" y="10.5" width="3" height="3" rx="0.6"/>'
+      - '<rect x="16.16" y="4.84" width="3" height="3" rx="0.6"/>'
+  form_kreiskette:
+    k:
+      - '<path d="M3 17A5.2 5.2 0 0 1 12 13.2A5.2 5.2 0 0 1 21 17"/>'
+    a:
+      - '<rect x="1.5" y="15.5" width="3" height="3" rx="0.6"/>'
+      - '<rect x="10.5" y="11.7" width="3" height="3" rx="0.6"/>'
+      - '<rect x="19.5" y="15.5" width="3" height="3" rx="0.6"/>'
+  form_polygon_2_punkte:
+    k:
+      - '<path d="M21 12l-4.5 7.8h-9L3 12l4.5-7.8h9z"/>'
+    a:
+      - '<rect x="6.0" y="18.3" width="3" height="3" rx="0.6"/>'
+      - '<rect x="15.0" y="18.3" width="3" height="3" rx="0.6"/>'
+  form_polygon_mittelpunkt_ecke:
+    k:
+      - '<path d="M21 12l-4.5 7.8h-9L3 12l4.5-7.8h9z"/>'
+    a:
+      - '<path d="M12 12h9" stroke-dasharray="2.4 2.2"/>'
+      - '<rect x="10.5" y="10.5" width="3" height="3" rx="0.6"/>'
+      - '<rect x="19.5" y="10.5" width="3" height="3" rx="0.6"/>'
+  form_polygon_mittelpunkt_punkt:
+    k:
+      - '<path d="M21 12l-4.5 7.8h-9L3 12l4.5-7.8h9z"/>'
+    a:
+      - '<path d="M12 12v7.8" stroke-dasharray="2.4 2.2"/>'
+      - '<rect x="10.5" y="10.5" width="3" height="3" rx="0.6"/>'
+      - '<rect x="10.5" y="18.3" width="3" height="3" rx="0.6"/>'
+  form_rechteck_3_punkte_abstand:
+    k:
+      - '<path d="M4 14.5l9-9 6.5 6.5-9 9z"/>'
+    a:
+      - '<rect x="2.5" y="13.0" width="3" height="3" rx="0.6"/>'
+      - '<rect x="11.5" y="4.0" width="3" height="3" rx="0.6"/>'
+      - '<rect x="18.0" y="10.5" width="3" height="3" rx="0.6"/>'
+  form_rechteck_3_punkte_projiziert:
+    k:
+      - '<path d="M4 14.5l9-9 6.5 6.5-9 9z"/>'
+    a:
+      - '<path d="M19.5 12l2 2" stroke-dasharray="2.4 2.2"/>'
+      - '<rect x="2.5" y="13.0" width="3" height="3" rx="0.6"/>'
+      - '<rect x="11.5" y="4.0" width="3" height="3" rx="0.6"/>'
+      - '<rect x="20.0" y="12.5" width="3" height="3" rx="0.6"/>'
+  form_rechteck_ausdehnung:
+    k:
+      - '<rect x="3" y="5" width="18" height="14" rx="1"/>'
+    a:
+      - '<path d="M3 5l18 14" stroke-dasharray="2.4 2.2"/>'
+      - '<rect x="1.5" y="3.5" width="3" height="3" rx="0.6"/>'
+      - '<rect x="19.5" y="17.5" width="3" height="3" rx="0.6"/>'
+  form_rechteck_mittelpunkt:
+    k:
+      - '<rect x="3" y="5" width="18" height="14" rx="1"/>'
+    a:
+      - '<path d="M12 12l9 7" stroke-dasharray="2.4 2.2"/>'
+      - '<rect x="10.5" y="10.5" width="3" height="3" rx="0.6"/>'
+      - '<rect x="19.5" y="17.5" width="3" height="3" rx="0.6"/>'
   form_stil:
     f:
       - '<rect x="3.5" y="6" width="11" height="11" rx="1.5"/>'
@@ -1420,6 +1586,24 @@ motive:
     a:
       - '<path d="M14.3 18.5s1.7-3 4.2-3 4.2 3 4.2 3-1.7 3-4.2 3-4.2-3-4.2-3z"/>'
       - '<circle cx="18.5" cy="18.5" r="1.1"/>'
+  karte_thema_neu:
+    f:
+      - '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" transform="translate(0.6 0.6) scale(0.78)"/>'
+    k:
+      - '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" transform="translate(0.6 0.6) scale(0.78)"/>'
+    a:
+      - '<circle cx="12" cy="12" r="3" transform="translate(0.6 0.6) scale(0.78)"/>'
+      - '<path d="M18.5 14.5v8M14.5 18.5h8"/>'
+  karte_thema_speichern:
+    f:
+      - '<path d="M5 3h11.2L20 6.8V19a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 1-2z" transform="translate(0.6 0.6) scale(0.78)"/>'
+    k:
+      - '<path d="M5 3h11.2L20 6.8V19a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 1-2z" transform="translate(0.6 0.6) scale(0.78)"/>'
+      - '<path d="M8 3.2v4.6h7V3.2" transform="translate(0.6 0.6) scale(0.78)"/>'
+    a:
+      - '<path d="M7.5 20.8v-6.3h9v6.3" transform="translate(0.6 0.6) scale(0.78)"/>'
+      - '<path d="M14.3 18.5s1.7-3 4.2-3 4.2 3 4.2 3-1.7 3-4.2 3-4.2-3-4.2-3z"/>'
+      - '<circle cx="18.5" cy="18.5" r="1.1"/>'
   karte_von_hauptkarte:
     f:
       - '<path d="M9 4l6 2.2V20l-6-2.2z" transform="translate(0.6 0.6) scale(0.78)"/>'
@@ -1454,6 +1638,21 @@ motive:
       - '<path d="M9 4v13.8M15 6.2V20" transform="translate(0.6 0.6) scale(0.78)"/>'
     a:
       - '<path d="M14.2 14.2h8.3v5.6h-4.6l-2.6 2.4v-2.4h-1.1z"/>'
+  kartenreiter_neu:
+    f:
+      - '<path d="M5 20.5V7a2 2 0 0 1 2-2h5a2 2 0 0 1 2 2v13.5z" transform="translate(0.6 0.6) scale(0.78)"/>'
+    k:
+      - '<path d="M2.8 20.5h18.4" transform="translate(0.6 0.6) scale(0.78)"/>'
+      - '<path d="M5 20.5V7a2 2 0 0 1 2-2h5a2 2 0 0 1 2 2v13.5" transform="translate(0.6 0.6) scale(0.78)"/>'
+    a:
+      - '<path d="M18.5 14.5v8M14.5 18.5h8"/>'
+  kartenthemen:
+    f:
+      - '<path d="M2.8 12s3.4-6.2 9.2-6.2 9.2 6.2 9.2 6.2-3.4 6.2-9.2 6.2S2.8 12 2.8 12z"/>'
+    k:
+      - '<path d="M2.8 12s3.4-6.2 9.2-6.2 9.2 6.2 9.2 6.2-3.4 6.2-9.2 6.2S2.8 12 2.8 12z"/>'
+    a:
+      - '<circle cx="12" cy="12" r="3"/>'
   katalog:
     f:
       - '<path d="M3 7a2 2 0 0 1 2-2h4.2l2 2.2H19a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>'
@@ -3386,6 +3585,7 @@ befehle:
   alle_layouts_exportieren: alle_layouts_exportieren
   alle_loesen: loesen_alle
   alle_werkzeuge: stuetzpunkte
+  als_kartenansicht: als_kartenansicht
   als_vorlage: vorlage_speichern
   am_gitter: einrasten
   an_fuehrungen: einrasten
@@ -3418,6 +3618,27 @@ befehle:
   atlas_vorschau: layer_zeigen
   atlas_weiter: blaettern_weiter
   atlas_zurueck: blaettern_zurueck
+  attr_alle: alle_auswaehlen
+  attr_aufheben: auswahl_aufheben
+  attr_ausdruck: nach_attributen
+  attr_bearbeiten: bearbeiten
+  attr_feld_loeschen: feld_loeschen
+  attr_feld_neu: feld_hinzufuegen
+  attr_feldrechner: feldrechner
+  attr_formatierung: textformat
+  attr_formular: formular
+  attr_mehrfach: attribute_aendern
+  attr_nach_oben: nach_oben
+  attr_neu_laden: aktualisieren
+  attr_spalten: spalten
+  attr_speichern: layer_speichern
+  attr_umkehren: auswahl_umkehren
+  attr_verschieben: zur_auswahl_verschieben
+  attr_zeige_alle: tabelle
+  attr_zeige_bearbeitete: tabelle_bearbeitet
+  attr_zeige_gewaehlte: tabelle_auswahl
+  attr_zeige_sichtbare: tabelle_sichtbar
+  attr_zoom: zur_auswahl
   attribute: attribute
   attribute_gewaehlter_aendern: attribute_aendern
   attribute_zusammenfuehren: attribute_zusammen
@@ -3487,6 +3708,9 @@ befehle:
   diagrammoptionen: diagramm
   differenz: differenz
   digitalisieren_bezier: digitalisieren_bezier
+  digitalisieren_form: digitalisieren_form
+  digitalisieren_kurve: digitalisieren_kurve
+  digitalisieren_laufend: digitalisieren_laufend
   digitalisieren_nurbs: digitalisieren_nurbs
   digitalisieren_segment: digitalisieren_segment
   digitalisieroptionen: optionen
@@ -3585,6 +3809,23 @@ befehle:
   fixieren: fixieren
   flimmer_intervall: takt
   flimmern: flimmern
+  form_ellipse_ausdehnung: form_ellipse_ausdehnung
+  form_ellipse_brennpunkte: form_ellipse_brennpunkte
+  form_ellipse_mittelpunkt_2_punkte: form_ellipse_mittelpunkt_2_punkte
+  form_ellipse_mittelpunkt_punkt: form_ellipse_mittelpunkt_punkt
+  form_kreis_2_punkte: form_kreis_2_punkte
+  form_kreis_2_tangenten_punkt: form_kreis_2_tangenten_punkt
+  form_kreis_3_punkte: form_kreis_3_punkte
+  form_kreis_3_tangenten: form_kreis_3_tangenten
+  form_kreis_mittelpunkt: form_kreis_mittelpunkt
+  form_kreiskette: form_kreiskette
+  form_polygon_2_punkte: form_polygon_2_punkte
+  form_polygon_mittelpunkt_ecke: form_polygon_mittelpunkt_ecke
+  form_polygon_mittelpunkt_punkt: form_polygon_mittelpunkt_punkt
+  form_rechteck_3_punkte_abstand: form_rechteck_3_punkte_abstand
+  form_rechteck_3_punkte_projiziert: form_rechteck_3_punkte_projiziert
+  form_rechteck_ausdehnung: form_rechteck_ausdehnung
+  form_rechteck_mittelpunkt: form_rechteck_mittelpunkt
   format_einfuegen: format_einfuegen
   format_kopieren: format_kopieren
   formular_annotation: annotation
@@ -3602,6 +3843,7 @@ befehle:
   georef_deckkraft: deckkraft
   georef_drehen: bild_drehen
   georef_entzerren: bild_entzerren
+  georef_flimmern: flimmern
   georef_links: drehen_links
   georef_passpunkt: passpunkt
   georef_punkte_laden: passpunkte_laden
@@ -3617,6 +3859,7 @@ befehle:
   georef_verschieben: bild_modus
   georef_waagerecht: spiegeln_waagerecht
   georef_wiederholen: wiederholen
+  georef_wischen: wischen
   georeferenzieren: georeferenzieren
   geoverarbeitung: werkzeugkasten
   gewaehlte_gruppieren: gruppieren
@@ -3710,6 +3953,12 @@ befehle:
   kartenansichten_3d_verwalten: kartenansicht_3d
   kartendrehung: drehung
   kartenhinweise: kartenhinweise
+  kartenreiter_neu: kartenreiter_neu
+  kartenthema_galerie: kartenthemen
+  kartenthema_loeschen: loeschen
+  kartenthema_neu: karte_thema_neu
+  kartenthema_speichern: karte_thema_speichern
+  kartenthema_umbenennen: umbenennen
   katalog: katalog
   knoten_bearbeiten: stuetzpunkte
   kommerzielle_unterstuetzung: webseite
@@ -4049,13 +4298,18 @@ menues:
   Ausrichten: ausrichten_left
   Auswahl: alle_auswaehlen
   Datenbank: datenbank
+  Digitalisiertechnik: digitalisieren_segment
   Editorwerkzeuge: stuetzpunkte
   Einrasttyp: einrasttyp_stuetzpunkt
+  Ellipse: form_ellipse_mittelpunkt_2_punkte
   Form: auswahl_rechteck
   'Groesse angleichen': angleichen_widest
   Kanalkombination: kanaele
   Knotenelement: auswahl_polygon
+  Kreis: form_kreis_2_punkte
   Lesezeichen: lesezeichen
+  Rechteck: form_rechteck_ausdehnung
+  'Regelmäßiges Polygon': form_polygon_2_punkte
   Server: server
   'Skripte und Modelle': skript_werkzeug
   Textformat: textformat
@@ -4090,3 +4344,12 @@ oberflaeche:
   wiederholen: wiederholen
 laufzeit:
   script: skript_werkzeug
+qgis:
+  '/mActionAddGroup.svg': gruppe_neu
+  '/mActionCollapseTree.svg': baum_zuklappen
+  '/mActionExpandTree.svg': baum_aufklappen
+  '/mActionFilter2.svg': filter
+  '/mActionRemoveLayer.svg': layer_entfernen
+  '/mActionShowAllLayers.svg': kartenthemen
+  '/mIconExpressionFilter.svg': filter_ausdruck
+  '/propertyicons/symbology.svg': symbolisierung

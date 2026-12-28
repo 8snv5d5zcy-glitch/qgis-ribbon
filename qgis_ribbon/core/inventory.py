@@ -10,15 +10,21 @@ Inventar. Dieselbe Prüfung nutzt später der Action-Resolver und der
 Test "alle Quellen gegen die laufende QGIS-Version".
 """
 
-from .i18n import tr
+from ..kit.i18n import tr
 
 SCHEMA_VERSION = 1
 
 SOURCE_TYPES = ("qgis_action", "qgis_menu", "iface_method", "iface_action", "processing", "dock",
-                "plugin_action", "custom", "extension", "designer_action", "designer_item", "designer_edit")
+                "plugin_action", "custom", "extension", "designer_action", "designer_item", "designer_edit",
+                "table_action", "qgis_shape")
 
 # Bearbeiten-Aktionen des Layout-Fensters ohne objectName (Quelltyp ``designer_edit``)
 DESIGNER_EDIT_ROLES = ("undo", "redo", "cut", "copy", "paste")
+
+# QGIS-Aktionen, die QGIS beim Auslösen außerhalb ihres Kontextmenüs abstürzen lassen (Netz-Werkzeug; 4.2.3,
+# 4.4.0 und Entwicklungsstand 4.5 nachgewiesen). Kein Befehl darf sie auslösen, auch nicht aus einer geladenen
+# Anordnung oder einer Definition mit Absicht: Der Auflöser meldet sie als nicht verfügbar.
+CRASHING_ACTIONS = frozenset({"mActionRemoveVerticesFillingHole", "mActionRemoveVerticesWithoutFillingHole"})
 
 # Ergebnis von check_source
 OK = "ok"
@@ -42,6 +48,10 @@ REQUIRED_PARAMS = {
     "designer_action": ("object_name",),
     "designer_item": ("item",),
     "designer_edit": ("role",),
+    # Aktion im Fenster der zuletzt aktiven Attributtabelle (entsteht erst mit der Tabelle)
+    "table_action": ("object_name",),
+    # Formwerkzeug (Kreis, Ellipse, Rechteck ...) nach seiner ID in QGIS; die Aktion hat keinen objectName
+    "qgis_shape": ("id",),
 }
 
 

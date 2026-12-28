@@ -30,10 +30,11 @@ Tabs, Eingabe auf einer Palettenkachel fügt in die gewählte Gruppe ein, F2
 benennt um, Leertaste blendet ein und aus, Strg+Z/Strg+Y.
 """
 
-from qgis.PyQt.QtCore import QPoint, QSize, Qt, QTimer
+from qgis.PyQt.QtCore import QEvent, QPoint, QSize, Qt, QTimer
 from qgis.PyQt.QtGui import QCursor, QDrag, QKeySequence
-from qgis.PyQt.QtWidgets import (QButtonGroup, QCheckBox, QDialog, QDialogButtonBox, QFrame, QHBoxLayout,
-                                 QLabel, QLineEdit, QListWidget, QListWidgetItem, QMenu, QMessageBox,
+from qgis.PyQt.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QDialog, QDialogButtonBox, QFrame, QHBoxLayout,
+                                 QComboBox, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMenu,
+                                 QMessageBox,
                                  QPushButton, QShortcut, QSplitter, QToolButton, QVBoxLayout)
 
 from ..core import customization as cz
@@ -41,11 +42,13 @@ from ..core import editor as ed
 from ..core.editor import EditError, Editor, Place
 from ..core.model import CommandRef, Menu, Row, Split
 from ..core.search import ribbon_entries
-from . import guide, icons, keys, theme
+from . import guide, icons, keys
+from ..kit import theme
 from .qt_compat import event_pos
 from .editor_widgets import (MIME_TYPE, ORPHAN_TIP, GroupCard, NewGroupCard, Palette, Preview, QuickStrip, TabChip,
-                             TabStrip, chip_pixmap, drag_pixmap, menu_entries, mime, scroll_area)
-from ..core.i18n import tr
+                             PinnedRow, TabStrip, chip_pixmap, drag_pixmap, menu_entries, mime)
+from ..kit.i18n import tr
+from ..kit import lifetime
 
 TITLE = tr("Customize Ribbon")
 DEFAULT_SIZE = (1200, 760)
@@ -58,6 +61,20 @@ DISCARD_TEXT = tr("The changes in the editor will be lost. Close anyway?")
 HOVER_SWITCH_MS = 600       # über einem Tab: so lange, bis die Vorschau wechselt
 SCROLL_MARGIN = 36          # Rand der Vorschau, an dem beim Ziehen gerollt wird
 SCROLL_STEP = 18
+# Eigene Dropdowns: drei Formen
+FORM_NAMES = {"split": tr("Dropdown (split button)"), "menu": tr("Menu"), "gallery": tr("Gallery")}
+FORM_TIPS = {
+    "split": tr("The button keeps its command; the arrow next to it opens a list of further commands."),
+    "menu": tr("The button only opens a list; it has its own label and icon."),
+    "gallery": tr("The button opens a panel of icon tiles; good for many similar commands."),
+}
+COMBINE_TEXT = {"split": tr("Make a Dropdown"), "menu": tr("Make a Menu"), "gallery": tr("Make a Gallery")}
+MAKE_TEXT = {"split": tr("As Dropdown …"), "menu": tr("As Menu …"), "gallery": tr("As Gallery …")}
+MADE_TEXT = {"split": tr("“%s” is now a dropdown. Applied only with “Save”."),
+             "menu": tr("“%s” is now a menu. Applied only with “Save”."),
+             "gallery": tr("“%s” is now a gallery. Applied only with “Save”.")}
+OWN_KIND = {"split": tr("Custom dropdown (split button)"), "menu": tr("Custom menu"),
+            "gallery": tr("Custom gallery (tiles in the dropdown)")}
 SCROLL_MS = 30
 TAB_ORDER_HINT = tr("Main tabs come before contextual tabs.")
 QUICK_ONLY_BUTTONS = tr("Only buttons can go into Quick Access (no controls, galleries or menus).")
@@ -113,7 +130,7 @@ def choose_orphans(parent, entries):
     ok = dlg.exec() == QDialog.DialogCode.Accepted
     ids = [lst.item(i).data(Qt.ItemDataRole.UserRole) for i in range(lst.count())
            if lst.item(i).checkState() == Qt.CheckState.Checked]
-    dlg.deleteLater()
+    lifetime.dispose(dlg)
     return ids if ok else None
 
 
@@ -161,9 +178,11 @@ def editor_qss(t):
 
 
 class RibbonEditor(QDialog):
-    def __init__(self, arrangements, parent=None):
+    def __init__(self, arrangements, parent=None, namer=None):
         QDialog.__init__(self, parent)
         self.setObjectName("ribbon_editor")
+        # Befehl -> (gezeigter Name, QGIS-Name); Einstellung „Beschriftung“ (ohne: Ribbon-Namen)
+        self.namer = namer or (lambda cmd: (cmd.label, None))
         self.setWindowTitle(TITLE)
         self.setStyleSheet(theme.dialog_qss(theme.current()) + "\n" + editor_qss(theme.current()))
         self.arrangements = arrangements
@@ -244,14 +263,16 @@ class RibbonEditor(QDialog):
         lay.addLayout(head)
 
         self.tab_strip = TabStrip(self, self)
-        self.add_tab_button = QToolButton(self.tab_strip)
+        self.add_tab_button = QToolButton()
         self.add_tab_button.setObjectName("ribbon_editor_add_tab")
         self.add_tab_button.setText(tr("＋ Tab"))
         self.add_tab_button.setToolTip(tr("Create a custom tab"))
         self.add_tab_button.clicked.connect(self.new_tab)
-        self.tab_area = scroll_area(self.tab_strip)
-        self.tab_area.setFixedHeight(40)
-        lay.addWidget(self.tab_area)
+        self.tab_row = PinnedRow(self.tab_strip, self)
+        self.tab_row.pin(self.add_tab_button)
+        self.tab_area = self.tab_row.area
+        self.tab_row.setFixedHeight(40)
+        lay.addWidget(self.tab_row)
 
         frame = QFrame(self)
         frame.setObjectName("ribbon_editor_preview_frame")
@@ -261,9 +282,10 @@ class RibbonEditor(QDialog):
         self.quick = QuickStrip(self, frame)
         fl.addWidget(self.quick)
         self.preview = Preview(frame)
-        self.preview_area = scroll_area(self.preview)
-        self.preview_area.setFixedHeight(GroupCard.HEIGHT + 16 + 12)   # Ränder und Bildlaufleiste
-        fl.addWidget(self.preview_area)
+        self.preview_row = PinnedRow(self.preview, frame)
+        self.preview_area = self.preview_row.area
+        self.preview_row.setFixedHeight(GroupCard.HEIGHT + 16 + 12)   # Ränder und Bildlaufleiste
+        fl.addWidget(self.preview_row)
         lay.addWidget(frame)
 
         split = QSplitter(Qt.Orientation.Horizontal, self)
@@ -360,7 +382,7 @@ class RibbonEditor(QDialog):
                 chip = TabChip(self, t, title, context, tab_id == self.current_tab, self.tab_strip)
                 chip.setAccessibleName(tr("Tab %s%s") % (title, "" if visible else tr(", hidden")))
                 chips.append(chip)
-            self.tab_strip.fill(chips, self.add_tab_button, keep)
+            self.tab_strip.fill(chips, keep)
             self._tab_sig = sig
         for chip in self.tab_strip.chips:
             chip.set_current(chip.sel[1] == self.current_tab)
@@ -393,8 +415,8 @@ class RibbonEditor(QDialog):
                 tile.setToolTip(self._tile_tip(tile, where))
                 tile.marked = self.clip == tile.sel[1]
                 self.widgets[tile.sel] = tile
-        self.preview.new_card = NewGroupCard(self, tab.id, self.preview)
-        self.preview.lay.addWidget(self.preview.new_card, 0, Qt.AlignmentFlag.AlignTop)
+        self.preview.new_card = NewGroupCard(self, tab.id)
+        self.preview_row.pin(self.preview.new_card, top=8, keep=keep)
         self.widgets[self.preview.new_card.sel] = self.preview.new_card
         self.preview.lay.addStretch(1)
 
@@ -577,17 +599,31 @@ class RibbonEditor(QDialog):
         index = None
         if self.selection[0] == "tab":
             index = ed.tab_index(self.editor.arr, self.selection[1]) + 1
-        return self.do(self.editor.new_tab, index, select=lambda p: ("tab", p.tab),
-                       message=tr("New tab created. Change the label on the right (F2)."))
+        result = self.do(self.editor.new_tab, index, select=lambda p: ("tab", p.tab),
+                         message=tr("New tab created. Change the label on the right (F2)."))
+        if result:
+            self._reveal_new()
+        return result
 
     # Gruppen
     def new_group(self, item=None):
         tab = self.editor.arr.tab(self.current_tab)
         index = self.target.group + 1 if self.target is not None and self._valid_group(self.target) \
             else len(tab.groups)
-        return self.do(self.editor.new_group, self.current_tab, index, item=item,
-                       select=lambda p: ("group", p),
-                       message=tr("New group created. Insert commands from the palette (Enter) or drag them in."))
+        result = self.do(self.editor.new_group, self.current_tab, index, item=item,
+                         select=lambda p: ("group", p),
+                         message=tr("New group created. Insert commands from the palette (Enter) or drag them in."))
+        if result and item is None:
+            self._reveal_new()
+        return result
+
+    def _reveal_new(self):
+        """Neuen Tab bzw. neue Gruppe ins Bild rollen und den Namen zum Überschreiben markieren."""
+        QApplication.sendPostedEvents(None, QEvent.Type.LayoutRequest)   # Geometrie der neuen Teile
+        self._apply_selection()
+        if self._label_edit is not None:
+            self._label_edit.show()   # frisch gebaut: sonst geht der Fokus ins Leere
+        self.rename(self.selection)
 
     def toggle_visible(self, sel):
         kind = sel[0]
@@ -690,7 +726,7 @@ class RibbonEditor(QDialog):
         if kind == "tab" and self.editor.arr.tab(sel[1]).standard:
             self.set_status(FIXED_TAB_LABEL)
             return False
-        if kind == "item":
+        if kind == "item" and not self._own_renamable(sel[1]):
             sel = ("group", Place(sel[1].tab, sel[1].group))
             self.select(sel)
         if kind not in ("tab", "group", "item") or self._label_edit is None:
@@ -699,12 +735,24 @@ class RibbonEditor(QDialog):
         self._label_edit.selectAll()
         return True
 
+    def _own_renamable(self, place):
+        """Eigenes Menü oder eigene Galerie (eigene Beschriftung; ein Split zeigt seinen Hauptbefehl)."""
+        try:
+            own = self.editor.item(place).own
+        except EditError:
+            return False
+        return own is not None and own.form != "split"
+
     def commit_label(self, sel, text):
         if sel[0] == "tab":
             if text.strip() == self.editor.arr.tab(sel[1]).label:
                 return None
             return self.do(self.editor.rename_tab, sel[1], text, select=sel)
         place = sel[1]
+        if sel[0] == "item":
+            if text.strip() == cz.item_label(self.base, self.editor.item(place)):
+                return None
+            return self.do(self.editor.rename_dropdown, place, text, select=sel)
         if text.strip() == self.editor.arr.tab(place.tab).groups[place.group].label:
             return None
         return self.do(self.editor.rename_group, place.tab, place.group, text, select=sel)
@@ -949,8 +997,11 @@ class RibbonEditor(QDialog):
         head.setEnabled(False)
         menu.addSeparator()
         shown = cz.effective_element(self.base, self.editor.arr, tile.element, tile.item.element)
-        for level, label in menu_entries(shown):
+        entries = menu_entries(shown)
+        for level, label in entries:
             menu.addAction("    " * level + label)
+        if not entries:                 # Galerie, die ihre Einträge erst beim Öffnen bildet
+            menu.addAction(tr("(Entries appear when the menu is opened.)")).setEnabled(False)
         if popup:
             menu.popup(tile.mapToGlobal(tile.rect().bottomLeft()))
         return menu
@@ -964,17 +1015,13 @@ class RibbonEditor(QDialog):
             it = self.props_lay.takeAt(0)
             w = it.widget()
             if w is not None:
-                w.hide()  # sonst zeigt Qt sie später als eigenes Fenster
-                w.setParent(None)
-                w.deleteLater()
+                lifetime.dispose(w, detach=True)   # versteckt (sonst eigenes Fenster), im Dialog gleich gelöscht
             elif it.layout() is not None:
                 lay = it.layout()
                 while lay.count():
                     sub = lay.takeAt(0).widget()
                     if sub is not None:
-                        sub.hide()  # sonst zeigt Qt sie später als eigenes Fenster
-                        sub.setParent(None)
-                        sub.deleteLater()
+                        lifetime.dispose(sub, detach=True)
 
     def _prop_label(self, text, name=None, wrap=True):
         label = QLabel(text, self.props)
@@ -1096,7 +1143,10 @@ class RibbonEditor(QDialog):
         tab = self.editor.arr.tab(place.tab)
         target = cz.dropdown_of(self.base, item) if element is not None else None
         self._prop_label(cz.item_label(self.base, item), "ribbon_editor_prop_title")
-        self._prop_label(kind_text(element, target is not None), "ribbon_editor_prop_muted")
+        self._prop_label(OWN_KIND[item.own.form] if item.own is not None else kind_text(element, target is not None),
+                         "ribbon_editor_prop_muted")
+        if item.own is not None and item.own.form != "split":
+            self._label_field(sel, cz.item_label(self.base, item))
         row = QHBoxLayout()
         row.addWidget(QLabel(tr("Size:"), self.props))
         self._size_buttons = QButtonGroup(self.props)
@@ -1127,7 +1177,145 @@ class RibbonEditor(QDialog):
             self._prop_button(text, lambda: self.customize_dropdown(target), name="ribbon_editor_gallery")
             self._prop_label(tr("Tip: drop a command from the palette onto the button to add it to the "
                                 "dropdown."), "ribbon_editor_prop_muted")
+        if item.own is not None:
+            self._own_props(sel, item.own)
+        elif ed.can_make_dropdown(self.base, item) is None:
+            self._prop_label(tr("Turn into:"), "ribbon_editor_prop_muted")
+            row = QHBoxLayout()
+            for form in cz.OWN_FORMS:
+                b = QPushButton(MAKE_TEXT[form], self.props)
+                b.setObjectName("ribbon_editor_make_" + form)
+                b.setAutoDefault(False)
+                b.setToolTip(FORM_TIPS[form])
+                b.clicked.connect(lambda _c=False, f=form: self.make_dropdown(sel, f))
+                row.addWidget(b)
+            row.addStretch(1)
+            self.props_lay.addLayout(row)
         self._prop_button(tr("Remove"), lambda: self.remove(sel), name="ribbon_editor_remove")
+
+    def _own_props(self, sel, own):
+        """Eigenes Dropdown: Form, Icon, Spalten, wieder Einzelbutton."""
+        row = QHBoxLayout()
+        row.addWidget(QLabel(tr("Form:"), self.props))
+        forms = QComboBox(self.props)
+        forms.setObjectName("ribbon_editor_own_form")
+        for form in cz.OWN_FORMS:
+            forms.addItem(FORM_NAMES[form], form)
+            forms.setItemData(forms.count() - 1, FORM_TIPS[form], Qt.ItemDataRole.ToolTipRole)
+        forms.setCurrentIndex(cz.OWN_FORMS.index(own.form))
+        forms.activated.connect(lambda i: self.set_dropdown_form(sel, cz.OWN_FORMS[i]))
+        row.addWidget(forms, 1)
+        self.props_lay.addLayout(row)
+        if own.form != "split":
+            row = QHBoxLayout()
+            row.addWidget(QLabel(tr("Icon:"), self.props))
+            box = QComboBox(self.props)
+            box.setObjectName("ribbon_editor_own_icon")
+            shown = cz.own_icon(self.base, own)
+            for cid in own.items:
+                cmd = self.base.commands.get(cid)
+                if cmd is not None:
+                    box.addItem(icons.command_icon(cmd), cmd.label, cid)
+                    if cid == shown:
+                        box.setCurrentIndex(box.count() - 1)
+            box.activated.connect(lambda i: self.do(self.editor.set_dropdown_icon, sel[1], box.itemData(i),
+                                                    select=sel))
+            row.addWidget(box, 1)
+            self.props_lay.addLayout(row)
+        if own.form == "gallery":
+            row = QHBoxLayout()
+            row.addWidget(QLabel(tr("Columns:"), self.props))
+            cols = QComboBox(self.props)
+            cols.setObjectName("ribbon_editor_own_columns")
+            for n in cz.OWN_COLUMNS:
+                cols.addItem(str(n), n)
+            if own.columns in cz.OWN_COLUMNS:
+                cols.setCurrentIndex(cz.OWN_COLUMNS.index(own.columns))
+            cols.activated.connect(lambda i: self.do(self.editor.set_dropdown_columns, sel[1], cz.OWN_COLUMNS[i],
+                                                     select=sel))
+            row.addWidget(cols)
+            row.addStretch(1)
+            self.props_lay.addLayout(row)
+        self._prop_button(tr("Back to Single Button"), lambda: self.unmake_dropdown(sel),
+                          name="ribbon_editor_unmake")
+
+    def item_menu(self, tile, pos=None):
+        """Rechtsklick auf eine Kachel (ohne Anzeige, wenn ``pos`` None ist; für Tests)."""
+        sel = tile.sel
+        item = self.editor.item(sel[1])
+        menu = QMenu(self)
+        menu.setObjectName("ribbon_editor_item_menu")
+        target = cz.dropdown_of(self.base, item) if tile.element is not None else None
+        if item.own is None and ed.can_make_dropdown(self.base, item) is None:
+            for form in cz.OWN_FORMS:
+                act = menu.addAction(MAKE_TEXT[form], lambda _c=False, f=form: self.make_dropdown(sel, f))
+                act.setToolTip(FORM_TIPS[form])
+            menu.setToolTipsVisible(True)
+            menu.addSeparator()
+        if target is not None:
+            menu.addAction(tr("Customize Gallery …") if target[0] == "gallery" else tr("Customize Dropdown …"),
+                           lambda: self.customize_dropdown(target))
+        if item.own is not None:
+            sub = menu.addMenu(tr("Form"))
+            for form in cz.OWN_FORMS:
+                act = sub.addAction(FORM_NAMES[form], lambda _c=False, f=form: self.set_dropdown_form(sel, f))
+                act.setCheckable(True)
+                act.setChecked(item.own.form == form)
+            menu.addAction(tr("Back to Single Button"), lambda: self.unmake_dropdown(sel))
+        if not menu.isEmpty():
+            menu.addSeparator()
+        menu.addAction(tr("Remove"), lambda: self.remove(sel))
+        if pos is not None:
+            menu.popup(pos)
+        return menu
+
+    def make_dropdown(self, sel, form):
+        """Button zum eigenen Dropdown machen und gleich den Inhalt wählen; Abbrechen nimmt alles zurück."""
+        place = sel[1]
+        if self.do(self.editor.make_dropdown, place, form, select=sel) is None:
+            return None
+        made = self.editor.undo_label()
+        steps = len(self.editor._undo)
+        target = cz.dropdown_of(self.base, self.editor.item(place))
+        if self.customize_dropdown(target) is None:
+            self.editor.drop_last()   # Abbrechen: wie vorher, auch nicht wiederholbar
+            self._message, self._error = "", False
+            self.refresh(focus=True)
+            return None
+        if len(self.editor._undo) > steps:
+            self.editor.squash(2, made)
+        self._message = MADE_TEXT[form] % cz.item_label(self.base, self.editor.item(place))
+        self.refresh(focus=True)
+        return True
+
+    def set_dropdown_form(self, sel, form):
+        return self.do(self.editor.make_dropdown, sel[1], form, select=sel)
+
+    def unmake_dropdown(self, sel):
+        """Wieder Einzelbutton; fragt, ob die übrigen Einträge als Buttons in der Gruppe bleiben."""
+        item = self.editor.item(sel[1])
+        own = item.own
+        rest = len(own.items) - (0 if own.form == "split" else 1)
+        keep = True
+        if rest > 0:
+            keep = self.ask_keep_items(rest)
+            if keep is None:
+                return None
+        return self.do(self.editor.unmake_dropdown, sel[1], keep, select=sel)
+
+    def ask_keep_items(self, count):
+        """True: übrige Einträge als Buttons in die Gruppe, False: weglassen, None: abbrechen."""
+        box = QMessageBox(QMessageBox.Icon.Question, tr("Back to Single Button"),
+                          tr("The dropdown has %d more items. Put them into the group as buttons?") % count,
+                          QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
+                          | QMessageBox.StandardButton.Cancel, self)
+        box.exec()
+        clicked = box.clickedButton()
+        yes, no = box.button(QMessageBox.StandardButton.Yes), box.button(QMessageBox.StandardButton.No)
+        lifetime.dispose(box)
+        if clicked is yes:
+            return True
+        return False if clicked is no else None
 
     def gallery_dialog(self, gallery_id, target=None):
         from .customize_dialog import GalleryDialog
@@ -1145,9 +1333,9 @@ class RibbonEditor(QDialog):
                 return None
             ids = dlg.result_ids
         finally:
-            dlg.deleteLater()
+            lifetime.dispose(dlg)
         message = (tr("Gallery “%s” changed. Applied only with “Save”.") if kind == "gallery"
-                   else tr("Dropdown “%s” changed. Applied only with “Save”.")) % ed.dropdown_label(self.base, target)
+                   else tr("Dropdown “%s” changed. Applied only with “Save”.")) % self.editor.dropdown_label(target)
         return self.do(self.editor.set_dropdown, target, ids, message=message)
 
     def set_size(self, sel, size):
@@ -1307,7 +1495,8 @@ class RibbonEditor(QDialog):
             src.marked = src.sel[0] == "item" and self.clip == src.sel[1]
             src.update()
         for w in self._graveyard or ():
-            w.deleteLater()
+            w.setParent(self)          # zurück in den Editor: im offenen Dialog löscht ``dispose`` gleich
+            lifetime.dispose(w)
         run, self._pending = self._pending, None
         self._drag, self._drag_source, self._graveyard = None, None, None
         self._update_status()
@@ -1394,6 +1583,11 @@ class RibbonEditor(QDialog):
         into = self._plan_into_dropdown(card, pos)
         if into is not None:
             return into
+        return self._plan_insert(card, pos)
+
+    def _plan_insert(self, card, pos):
+        """Einfügen oder Verschieben an die Einfügemarke der Gruppe."""
+        kind, value = self._drag
         tab_id, gi = card.place.tab, card.place.group
         index = card.index_at(pos)
         item = self._item_of_drag()
@@ -1426,19 +1620,21 @@ class RibbonEditor(QDialog):
             return None
         target = cz.dropdown_of(self.base, tile.item)
         kind, value = self._drag
-        if target is None or (kind == "item" and value == tile.sel[1]):
+        if kind == "item" and value == tile.sel[1]:
             return None
         if kind == "item":
             item = self.editor.item(value)
-            if item.element is not None:
+            if item.element is not None or item.own is not None:
                 return None
             command_id = item.command
         else:
             command_id = value
+        if target is None:
+            return self._plan_combine(card, pos, tile, command_id) if tile.combinable else None
         if self.editor.can_add_to_dropdown(target, command_id):
             return None
         label = self.base.commands[command_id].label
-        message = tr("“%s” is now in the dropdown of “%s”.") % (label, ed.dropdown_label(self.base, target))
+        message = tr("“%s” is now in the dropdown of “%s”.") % (label, self.editor.dropdown_label(target))
         if kind == "item":
             def run():
                 return self.do(self.editor.move_into_dropdown, value, target, message=message)
@@ -1450,8 +1646,54 @@ class RibbonEditor(QDialog):
         def mark():
             tile.drop_into = True
             tile.update()
-            self._drag_note(tr("Into the dropdown of “%s”") % ed.dropdown_label(self.base, target))
+            self._drag_note(tr("Into the dropdown of “%s”") % self.editor.dropdown_label(target))
         return mark, run, None
+
+    def _plan_combine(self, card, pos, tile, command_id):
+        """Mitte eines einfachen Buttons: nachfragen, ob ein Dropdown aus beiden entsteht oder daneben."""
+        cmd = self.base.commands.get(command_id)
+        if cmd is None or not cz.gallery_item_allowed(cmd) or command_id == tile.item.command:
+            return None
+        kind, value = self._drag
+        src = value if kind == "item" else None
+        beside = self._plan_insert(card, pos)
+        place = tile.sel[1]
+
+        def run():
+            answer = self.ask_combine(tile.label, cmd.label, beside[1] is not None)
+            if answer in cz.OWN_FORMS:
+                return self.do(self.editor.combine, place, answer, command_id, src,
+                               select=lambda p: ("item", p), message=MADE_TEXT[answer] % tile.label)
+            if answer == "beside" and beside[1] is not None:
+                return beside[1]()
+            return None
+
+        def mark():
+            tile.drop_into = True
+            tile.update()
+            self._drag_note(tr("Onto “%s”: make a dropdown or insert next to it") % tile.label)
+        return mark, run, None
+
+    def ask_combine(self, label, dropped, can_insert=True):
+        """Ablegen auf einem einfachen Button: Form (``split``, ``menu``, ``gallery``), ``beside`` oder None."""
+        menu = QMenu(self)
+        menu.setObjectName("ribbon_editor_combine")
+        head = menu.addAction(tr("“%s” onto “%s”:") % (dropped, label))
+        head.setEnabled(False)
+        menu.addSeparator()
+        choices = {}
+        for form in cz.OWN_FORMS:
+            act = menu.addAction(COMBINE_TEXT[form])
+            act.setToolTip(FORM_TIPS[form])
+            choices[act] = form
+        menu.setToolTipsVisible(True)
+        menu.addSeparator()
+        act = menu.addAction(tr("Insert Next to It"))
+        act.setEnabled(can_insert)
+        choices[act] = "beside"
+        picked = menu.exec(QCursor.pos())
+        lifetime.dispose(menu)
+        return choices.get(picked)
 
     def _plan_new_group(self, card, pos):
         kind, value = self._drag
@@ -1597,7 +1839,7 @@ class RibbonEditor(QDialog):
         return self._handle(self._plan_group, card, event, drop=True)
 
     def drag_over_new_group(self, card, event):
-        self._auto_scroll(self.preview_area, card.mapToGlobal(event_pos(event)))
+        self._auto_scroll(None, None)
         return self._handle(self._plan_new_group, card, event)
 
     def drop_on_new_group(self, card, event):

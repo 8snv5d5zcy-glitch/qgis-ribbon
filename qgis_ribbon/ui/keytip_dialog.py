@@ -1,4 +1,4 @@
-"""Dialog „Kürzel anpassen“: eigene KeyTips je Tab und Element.
+"""Seite „Tastatur“ der Ribbon-Einstellungen: eigene KeyTips je Tab und Element.
 
 Zeigt alle Tabs und darunter die Elemente jedes Tabs mit dem automatischen,
 dem eigenen und dem wirksamen Kürzel. Eigene Kürzel (1–2 Buchstaben) gehen
@@ -11,15 +11,16 @@ ohne Konflikte. Leer = automatisch. Gespeichert pro Nutzer
 Schnellzugriff (1–9) und Suche (Q) sind fest.
 """
 
-from qgis.PyQt.QtCore import Qt
+from qgis.PyQt.QtCore import Qt, pyqtSignal
 from qgis.PyQt.QtGui import QBrush
-from qgis.PyQt.QtWidgets import (QDialog, QDialogButtonBox, QLabel, QLineEdit, QPushButton,
-                                 QStyledItemDelegate, QTreeWidget, QTreeWidgetItem, QVBoxLayout)
+from qgis.PyQt.QtWidgets import (QHBoxLayout, QLabel, QLineEdit, QPushButton, QStyledItemDelegate, QTreeWidget,
+                                 QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from ..core import keytips
-from . import guide, keys, theme
+from . import keys
+from ..kit import theme
 from .keytips import element_codes, tab_codes
-from ..core.i18n import tr
+from ..kit.i18n import tr
 
 TITLE = tr("Customize KeyTips")
 COL_ELEMENT, COL_PLACE, COL_AUTO, COL_OWN, COL_EFFECTIVE = range(5)
@@ -42,13 +43,14 @@ class _OwnColumnDelegate(QStyledItemDelegate):
         return editor
 
 
-class KeyTipDialog(QDialog):
+class KeyTipPage(QWidget):
+    """Inhalt der Seite; ``apply()`` speichert (nur ohne Konflikte), ``changed`` nach jeder Prüfung."""
+
+    changed = pyqtSignal()
+
     def __init__(self, ribbon_widget, parent=None):
-        QDialog.__init__(self, parent or ribbon_widget.window())
-        self.setObjectName("ribbon_keytip_dialog")
-        theme.style_dialog(self)
-        self.setWindowTitle(TITLE)
-        self.resize(720, 560)
+        QWidget.__init__(self, parent)
+        self.setObjectName("ribbon_keytip_page")
         self.rw = ribbon_widget
         self.overrides = dict(ribbon_widget.user.keytips())
         self._items = {}            # Schlüssel -> QTreeWidgetItem
@@ -56,6 +58,7 @@ class KeyTipDialog(QDialog):
         self._filling = False
 
         lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
         hint = QLabel(HINT, self)
         hint.setWordWrap(True)
         lay.addWidget(hint)
@@ -75,15 +78,12 @@ class KeyTipDialog(QDialog):
         self.status = QLabel(self)
         self.status.setWordWrap(True)
         lay.addWidget(self.status)
-        self.buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save
-                                        | QDialogButtonBox.StandardButton.Cancel, self)
+        row = QHBoxLayout()
         self.reset_button = QPushButton(tr("Reset All"), self)
-        self.buttons.addButton(self.reset_button, QDialogButtonBox.ButtonRole.ResetRole)
         self.reset_button.clicked.connect(self.reset_all)
-        guide.help_button(self.buttons, "keyboard", self)
-        self.buttons.accepted.connect(self.save)
-        self.buttons.rejected.connect(self.reject)
-        lay.addWidget(self.buttons)
+        row.addWidget(self.reset_button)
+        row.addStretch(1)
+        lay.addLayout(row)
         self._fill()
 
     # Aufbau
@@ -197,14 +197,13 @@ class KeyTipDialog(QDialog):
 
     def _update_status(self):
         problems = self.problems()
-        save = self.buttons.button(QDialogButtonBox.StandardButton.Save)
-        save.setEnabled(not problems)
         if problems:
             self.status.setText(tr("Cannot be saved: ") + "; ".join(
                 "%s – %s" % p for p in problems[:3]) + (" …" if len(problems) > 3 else ""))
         else:
             n = len([k for k in self.overrides if k in self._items])
             self.status.setText(tr("%d own KeyTips") % n if n else tr("All KeyTips automatic"))
+        self.changed.emit()
 
     def reset_all(self):
         for key in list(self.overrides):
@@ -227,8 +226,9 @@ class KeyTipDialog(QDialog):
                 any_visible = any_visible or visible
             root.setHidden(not any_visible)
 
-    def save(self):
+    def apply(self):
+        """Speichern; False bei Konflikten (dann bleibt alles, wie es war)."""
         if self.problems():
-            return
+            return False
         self.rw.user.set_keytips(self.overrides)
-        self.accept()
+        return True

@@ -7,19 +7,20 @@ QGIS Ribbon ersetzt die Werkzeugleisten von QGIS durch ein Ribbon: Befehle geord
 ## Inhalt
 
 1. [Mit dem Ribbon arbeiten](ribbon.md): Tabs, Kontext-Tabs, Buttons, Menüs, Galerien, Schnellzugriff, Minimieren
-2. [Ribbon im Layout-Fenster](layout.md): Tabs, Elemente, Vorlagen, Seitengrößen, Berichte
-3. [Tastatur: Kürzel und Suche](keyboard.md): Alt, Alt und Q, eigene Kürzel
-4. [Ribbon anpassen](customize.md): der Editor, Galerien, Anordnungen
-5. [Darstellung](appearance.md): hell und dunkel, Akzentfarben, Icons, klassische QGIS-Oberfläche
-6. [Erweiterungen](extensions.md): Befehle von Plugins, eigene Skripte und Modelle
-7. [Weitere Werkzeuge](tools.md): Domänen und andere Befehle des Ribbons
-8. [Georeferenzieren in der Karte](georeference.md): Bilder einpassen, Passpunkte, Transformationen, entzerren
-9. [Einstellungen, Zurücksetzen und Probleme](troubleshooting.md)
+2. [Projektansicht](project.md): Knopf Projekt, Start, Zuletzt geöffnet, Vorlagen, Speichern, Ausgabe
+3. [Ribbon im Layout-Fenster](layout.md): Tabs, Elemente, Vorlagen, Seitengrößen, Berichte
+4. [Tastatur: Kürzel und Suche](keyboard.md): Alt, Alt und Q, eigene Kürzel
+5. [Ribbon anpassen](customize.md): der Editor, Galerien, Anordnungen
+6. [Darstellung](appearance.md): hell und dunkel, Akzentfarben, Icons, klassische QGIS-Oberfläche
+7. [Erweiterungen](extensions.md): Befehle von Plugins, eigene Skripte und Modelle
+8. [Weitere Werkzeuge](tools.md): Domänen und andere Befehle des Ribbons
+9. [Georeferenzieren in der Karte](georeference.md): Bilder einpassen, Passpunkte, Transformationen, entzerren
+10. [Einstellungen, Zurücksetzen und Probleme](troubleshooting.md)
 
 ## Diese Anleitung öffnen
 
 - Knopf **?** rechts in der Kopfzeile des Ribbons,
-- **Ribbon-Anleitung …** im Menü ▾ der Schnellzugriffsleiste oder im Rechtsklick-Menü des Ribbons,
+- **Ribbon-Anleitung …** im Rechtsklick-Menü des Ribbons,
 - **Hilfe › Erweiterungen › Anleitung QGIS Ribbon** in der Menüleiste von QGIS,
 - Knopf **Hilfe** (im Editor auch F1) in den Dialogen des Ribbons.
 

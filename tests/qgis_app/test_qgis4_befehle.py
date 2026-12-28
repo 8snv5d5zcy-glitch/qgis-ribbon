@@ -44,8 +44,9 @@ def test_editor_palette_of_the_running_version(plugin):
 
 
 def test_new_commands_stay_out_of_the_ribbon(plugin):
+    """Nur als Eintrag des Dropdowns „Digitalisiertechnik“; in älteren Versionen fehlt der Eintrag."""
     placed = {c.id for t in plugin.ribbon.tabs for g in t.groups for c in _commands(g)}
-    assert not NEW & placed
+    assert NEW & placed == ({"digitalisieren_bezier", "digitalisieren_nurbs"} if IN_QGIS4 else set())
 
 
 def test_missing_action_is_greyed_with_a_reason(plugin):

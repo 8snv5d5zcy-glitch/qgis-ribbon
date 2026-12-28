@@ -5,7 +5,7 @@
 ``ConfigError`` mit der vollständigen Liste ausgelöst, damit eine kaputte
 Konfiguration auf einen Blick korrigiert werden kann.
 
-Das gelesene YAML läuft über ``core.yaml_cache`` (Zwischenspeicher).
+Das gelesene YAML läuft über ``kit.yaml_cache`` (Zwischenspeicher).
 """
 
 import dataclasses
@@ -13,13 +13,14 @@ import io
 import os
 import re
 
-from . import yaml_cache
+from ..kit import yaml_cache
 from .conditions import CONDITIONS, EVENTS
 from .inventory import DESIGNER_EDIT_ROLES, REQUIRED_PARAMS, SOURCE_TYPES
 from .extensions import DYNAMIC_KINDS
-from .model import (COMMAND_KINDS, GALLERY_DISPLAYS, SIZES, Command, CommandRef, ExtensionSources,
-                    Gallery, Group, Menu, Ribbon, Row, Source, Split, SubMenu, Tab)
-from .i18n import tr
+from .model import (BACKSTAGE_KINDS, COMMAND_KINDS, GALLERY_DISPLAYS, ICON_STATES, SIZES, Backstage, BackstagePage,
+                    Command, CommandRef, ExtensionSources, Gallery, Group, Menu, Ribbon, Row, Source, Split,
+                    SubMenu, Tab)
+from ..kit.i18n import tr
 
 SCHEMA_VERSION = 1
 DEFAULT_CONFIG = os.path.join(os.path.dirname(os.path.dirname(__file__)), "config",
@@ -30,9 +31,12 @@ ID_PATTERN = re.compile(r"^[a-z][a-z0-9_]*$")
 MAX_MENU_DEPTH = 3
 
 _TOP_KEYS = {"version", "hide_toolbars", "quick_access", "tabs", "contextual_tabs", "commands",
-             "extensions"}
+             "extensions", "backstage"}
+_BACKSTAGE_KEYS = {"label", "pages"}
+_BACKSTAGE_PAGE_KEYS = {"id", "label", "kind", "actions"}
 _EXTENSION_KEYS = {"menus", "toolbars", "qgis_toolbars", "skip_menus", "hide"}
-_COMMAND_KEYS = {"label", "source", "kind", "icon", "enabled_when", "description", "gallery", "qgis_min"}
+_COMMAND_KEYS = {"label", "source", "kind", "icon", "enabled_when", "description", "gallery", "qgis_min",
+                 "qgis_short", "shortcut"}
 _GALLERY_KEYS = {"display", "items", "columns"}
 _TAB_KEYS = {"id", "label", "groups", "activate_on", "dynamic", "visible_when"}
 _CONTEXT_TAB_KEYS = (_TAB_KEYS - {"dynamic"}) | {"context"}
@@ -40,7 +44,7 @@ _GROUP_KEYS = {"id", "label", "items", "launcher"}
 _ELEMENT_KEYS = {
     "command": {"command", "size"},
     "split": {"split", "items", "size", "label"},
-    "menu": {"menu", "items", "size", "icon", "gallery", "key"},
+    "menu": {"menu", "items", "size", "icon", "gallery", "key", "icon_state"},
     "row": {"row"},
 }
 _SUBMENU_KEYS = {"menu", "items", "icon", "gallery", "key"}
@@ -154,16 +158,22 @@ class _Parser(object):
             return None
         icon = self._text(raw, "icon", path, required=False)
         description = tr(self._text(raw, "description", path, required=False))
+        qgis_short = tr(self._text(raw, "qgis_short", path, required=False))
         enabled_when = self._names(raw, "enabled_when", path, CONDITIONS, tr("Condition"))
         if "gallery" in raw and kind != "control":
             self.err(path, tr("gallery only on controls (kind: control)"))
+        shortcut = self._text(raw, "shortcut", path, required=False)
+        if shortcut is not None and src is not None and src.type != "custom":
+            self.err(path, tr("shortcut only for own commands (source custom); QGIS actions keep their QGIS shortcut"))
+            shortcut = None
         qgis_min = raw.get("qgis_min")
         if qgis_min is not None and (type(qgis_min) is not int or qgis_min <= 0):
             self.err(path, tr("qgis_min must be a version number like 40000"))
         if label is None or src is None:
             return None
         return Command(id=cid, label=label, source=src, kind=kind, icon=icon,
-                       enabled_when=enabled_when, description=description, qgis_min=qgis_min)
+                       enabled_when=enabled_when, description=description, qgis_min=qgis_min,
+                       qgis_short=qgis_short, shortcut=shortcut)
 
     def gallery_spec(self, cmd, raw):
         """Galerie eines Steuerelements; Einträge verweisen auf andere Befehle."""
@@ -195,17 +205,23 @@ class _Parser(object):
         return dataclasses.replace(cmd, gallery=Gallery(items=tuple(items), display=display,
                                                         columns=columns))
 
-    def ref(self, cid, path):
+    def ref(self, cid, path, entry=False):
+        """Befehl zu ``cid``. ``entry``: Eintrag eines Dropdowns (darf ``qgis_min`` haben)."""
         if not isinstance(cid, str):
             self.err(path, tr("command ID expected, not %r") % (cid,))
             return None
         cmd = self.commands.get(cid)
         if cmd is None and cid not in self.broken:
             self.err(path, tr("command %r not defined") % cid)
-        if cmd is not None and cmd.qgis_min:
-            # Die Standardanordnung bleibt in allen Versionen gleich
+        if cmd is not None and cmd.qgis_min and not entry:
+            # Die Standardanordnung bleibt in allen Versionen gleich; in Dropdowns fehlt ein
+            # solcher Eintrag in älteren Versionen nur im Menü (``menu_items``)
             self.err(path, tr("command %r has qgis_min and may only stand in the command pool") % cid)
         return cmd
+
+    def _too_new(self, cmd):
+        """Befehl erst ab einer neueren QGIS-Version (fehlt dann auch in ``commands``)."""
+        return bool(cmd.qgis_min and self.qgis_version is not None and self.qgis_version < cmd.qgis_min)
 
     def _size(self, raw, path):
         size = raw.get("size", "large")
@@ -226,8 +242,8 @@ class _Parser(object):
                 if sub is not None:
                     items.append(sub)
             else:
-                cmd = self.ref(raw, p)
-                if cmd is not None:
+                cmd = self.ref(raw, p, entry=True)
+                if cmd is not None and not self._too_new(cmd):
                     items.append(cmd)
         return tuple(items)
 
@@ -284,7 +300,11 @@ class _Parser(object):
             size = self._size(raw, path)
             # Schlüssel für Anpassungen: unabhängig von der Sprache
             key = self._text(raw, "key", path, required=False) or label
-            return Menu(tr(label), items, size, icon, gallery, key) if label else None
+            icon_state = self._text(raw, "icon_state", path, required=False) or None
+            if icon_state not in ICON_STATES:
+                self.err(path + ".icon_state", tr("unknown icon state %r") % icon_state)
+                icon_state = None
+            return Menu(tr(label), items, size, icon, gallery, key, icon_state) if label else None
         ids = self._list(raw, "row", path)
         if not ids:
             self.err(path, tr("row must not be empty"))
@@ -398,6 +418,7 @@ class _Parser(object):
             if not isinstance(name, str) or not name:
                 self.err("hide_toolbars[%d]" % i, tr("objectName (text) expected"))
         extensions = self.extensions(data.get("extensions"))
+        backstage = self.backstage(data.get("backstage"))
         if sum(1 for t in tabs if t.dynamic) > 1:
             self.err("tabs", tr("at most one tab with dynamic"))
 
@@ -408,7 +429,45 @@ class _Parser(object):
         return Ribbon(tabs=tuple(tabs), commands=commands,
                       quick_access=tuple(qat),
                       hide_toolbars=tuple(n for n in hide if isinstance(n, str)),
-                      extensions=extensions)
+                      extensions=extensions, backstage=backstage)
+
+    def backstage(self, raw):
+        """Abschnitt ``backstage``: Seiten der Projektansicht (fehlt er, gibt es den Reiter „Project“ nicht)."""
+        if raw is None:
+            return None
+        if not isinstance(raw, dict):
+            self.err("backstage", tr("backstage must be an object"))
+            return None
+        self._keys(raw, _BACKSTAGE_KEYS, "backstage")
+        label = self._text(raw, "label", "backstage")
+        pages, seen = [], set()
+        raw_pages = self._list(raw, "pages", "backstage")
+        if not raw_pages and "pages" in raw:
+            self.err("backstage", tr("pages must not be empty"))
+        for i, rp in enumerate(raw_pages):
+            path = "backstage.pages[%d]" % i
+            if not isinstance(rp, dict):
+                self.err(path, tr("page must be an object"))
+                continue
+            self._keys(rp, _BACKSTAGE_PAGE_KEYS, path)
+            pid = self._id(rp, path)
+            plabel = self._text(rp, "label", path)
+            kind = rp.get("kind", "start")
+            if kind not in BACKSTAGE_KINDS:
+                self.err(path, tr("kind %r unknown (allowed: %s)") % (kind, ", ".join(BACKSTAGE_KINDS)))
+            if pid in seen:
+                self.err(path, tr("page ID %r duplicated") % pid)
+            seen.add(pid)
+            actions = [self.ref(cid, "%s.actions[%d]" % (path, k), entry=True)
+                       for k, cid in enumerate(self._list(rp, "actions", path, required=False))]
+            if pid is not None and plabel is not None:
+                # Befehle, die es in dieser QGIS-Version nicht gibt, fehlen auch hier (wie in Menüs)
+                keep = tuple(a for a in actions if a is not None and not self._too_new(a))
+                pages.append(BackstagePage(id=pid, label=tr(plabel), kind=kind if kind in BACKSTAGE_KINDS else "start",
+                                           actions=keep))
+        if label is None:
+            return None
+        return Backstage(label=tr(label), pages=tuple(pages))
 
     def extensions(self, raw):
         """Abschnitt ``extensions``: wo Plugins ihre Aktionen ablegen."""

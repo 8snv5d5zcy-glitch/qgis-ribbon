@@ -7,9 +7,9 @@ from osgeo import gdal
 from qgis.analysis import QgsGcpTransformerInterface
 from qgis.core import QgsPointXY, QgsRasterLayer
 
-from qgis_ribbon.core import georef as g
-from qgis_ribbon.core.georef import ControlPoint as CP
-from qgis_ribbon.qgis_integration import georef_ops
+from qgis_ribbon.features.georef import core as g
+from qgis_ribbon.features.georef.core import ControlPoint as CP
+from qgis_ribbon.features.georef import ops as georef_ops
 
 AFF = (1000.0, 2.0, 0.5, 5000.0, 0.3, -1.5)
 ANGLE = math.radians(-20)
@@ -125,6 +125,15 @@ def test_vrt_geotransform_is_written_and_read(tmp_path):
     e = layer.extent()
     # GDAL rundet die Ausdehnung gedrehter Raster auf ganze Ausgabepixel (3 Einheiten)
     assert (e.xMinimum(), e.yMinimum(), e.xMaximum(), e.yMaximum()) == pytest.approx(g.bounds(SIM, 40, 30), abs=3)
+    # außerhalb des Bildes transparent statt schwarz: entzerrte Anzeige mit Alphakanal
+    assert layer.source() == georef_ops.view_path(vrt) and layer.renderer().alphaBand() == 2
+    ds = gdal.Open(layer.source())
+    assert ds.GetRasterBand(2).ReadAsArray(0, 0, 1, 1)[0][0] == 0
+    ds = None
+    # wieder ungedreht: ohne Alphakanal, die Anzeige des vorigen Schritts ist weg
+    georef_ops.show_geotransform(layer, vrt, (0.0, 2.0, 0.0, 100.0, 0.0, -2.0), vrt2)
+    assert layer.source() == vrt2 and layer.renderer().alphaBand() == -1
+    assert not os.path.exists(georef_ops.view_path(vrt))
     # Original unberührt
     assert georef_ops.image_size(src)[2] is None
 
@@ -152,6 +161,7 @@ def test_warped_vrt_hits_the_control_points(tmp_path):
         wgt = ds.GetGeoTransform()
         assert ds.RasterXSize == pytest.approx(200, abs=2) and wgt[1] == pytest.approx(1.0, rel=0.02)
         assert wgt[0] == pytest.approx(500000, abs=2) and wgt[3] == pytest.approx(5700000, abs=2)
+        assert ds.GetRasterBand(ds.RasterCount).GetColorInterpretation() == gdal.GCI_AlphaBand
         ds = None
     with pytest.raises(ValueError):
         georef_ops.warp_options(g.PROJECTIVE)

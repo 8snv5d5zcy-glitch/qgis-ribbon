@@ -4,8 +4,8 @@ import os
 
 import pytest
 
-from qgis_ribbon.core import georef as g
-from qgis_ribbon.core.georef import ControlPoint as CP
+from qgis_ribbon.features.georef import core as g
+from qgis_ribbon.features.georef.core import ControlPoint as CP
 
 DATA = os.path.join(os.path.dirname(__file__), "data")
 

@@ -14,7 +14,7 @@ from qgis.PyQt.QtWidgets import QCheckBox, QComboBox, QWidget
 from qgis_ribbon.qgis_integration import layout_ops
 from qgis_ribbon.qgis_integration.layout_ops import MIXED
 from qgis_ribbon.qgis_integration.layout_state import LayoutSelection
-from qgis_ribbon.qgis_integration.signals import SignalHub
+from qgis_ribbon.kit.signals import SignalHub
 
 from test_designer_ribbon import FakeDesigner, designer, designer_iface, registry, ribbons, settle  # noqa: F401
 

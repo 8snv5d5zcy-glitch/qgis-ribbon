@@ -15,7 +15,7 @@ from qgis.core import (Qgis, QgsBilinearRasterResampler, QgsCubicRasterResampler
                        QgsSingleBandPseudoColorRenderer, QgsStyle)
 
 from .layer_ops import changed
-from ..core.i18n import tr
+from ..kit.i18n import tr
 
 # Wertebereiche wie im Bedienfeld Layergestaltung
 BRIGHTNESS_RANGE = (-255, 255)

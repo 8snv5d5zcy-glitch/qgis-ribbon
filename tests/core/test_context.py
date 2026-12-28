@@ -75,14 +75,18 @@ def test_every_condition_declares_known_fields():
     (Snapshot(layer_kind="other"), {"active_layer", "active_layer_or_group"}),
     (Snapshot(layer_kind="mesh"), {"active_layer", "active_layer_or_group", "active_layer_is_mesh"}),
     (Snapshot(layer_kind="group"), {"active_layer_or_group", "active_node_is_group"}),
+    (Snapshot(map_tabs=True), {"map_tabs_available"}),
+    (Snapshot(map_tab_themed=True), {"map_tab_themed"}),
+    (Snapshot(map_tab_unsaved=True), {"map_tab_unsaved"}),
     (Snapshot("vector", editable=True, has_selection=True),
      {"active_layer", "active_layer_or_group", "active_layer_is_vector", "active_layer_has_fields",
       "active_layer_is_editable", "active_layer_has_selection"}),
 ])
 def test_condition_values(snap, true):
-    # ohne Bericht gilt immer auch: Das Layout-Fenster zeigt ein Drucklayout (und eines ist gezeigt)
-    assert {n for n in conditions.CONDITIONS if conditions.evaluate(n, snap)} == true | {"layout_is_print",
-                                                                                          "layout_shown"}
+    # ohne Bericht gilt immer auch: Das Layout-Fenster zeigt ein Drucklayout (und eines ist gezeigt);
+    # ohne Mehrfachauswahl in der Layerliste gilt ``single_layer``
+    assert {n for n in conditions.CONDITIONS if conditions.evaluate(n, snap)} == true | {
+        "layout_is_print", "layout_shown", "single_layer"}
 
 
 def test_report_and_print_exclude_each_other():

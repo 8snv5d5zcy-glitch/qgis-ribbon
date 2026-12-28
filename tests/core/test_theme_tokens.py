@@ -2,7 +2,7 @@ import copy
 
 import pytest
 
-from qgis_ribbon.core import theme_tokens as tt
+from qgis_ribbon.kit import theme_tokens as tt
 
 
 @pytest.fixture(scope="module")

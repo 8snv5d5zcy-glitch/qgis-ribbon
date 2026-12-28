@@ -13,8 +13,9 @@ from qgis.PyQt.QtGui import QPainter, QPen
 from qgis.PyQt.QtWidgets import QFrame, QHBoxLayout, QScrollArea, QWidget
 
 from ..core import adaptive
+from ..core import extensions as ext
 from ..qgis_integration import builtin_commands
-from . import theme
+from ..kit import theme
 from .controls.custom import LayerControl
 from .group_widget import GroupWidget
 
@@ -78,7 +79,9 @@ class TabPage(QScrollArea):
         lay.setSpacing(theme.GROUP_GAP)
         ctx.begin_tab(tab.id)  # KeyTip-Ziele dieses Tabs in Aufbaureihenfolge
         for group in tab.groups:
-            gw = GroupWidget(group, ctx, inner)
+            # Plugin-Gruppen im Tab Erweiterungen klappen direkt ein; eigene Gruppen dort wie überall
+            gw = GroupWidget(group, ctx, inner,
+                             direct=tab.dynamic == "erweiterungen" and group.id.startswith(ext.GROUP_PREFIX))
             self.groups.append(gw)
             lay.addWidget(gw, 0, Qt.AlignmentFlag.AlignTop)
         lay.addStretch(1)

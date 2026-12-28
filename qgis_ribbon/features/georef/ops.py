@@ -18,7 +18,7 @@ import re
 from qgis.analysis import QgsGcpTransformerInterface
 from qgis.core import QgsDataProvider, QgsPointXY, QgsProject, QgsTask
 
-from ..core import georef
+from . import core as georef
 
 _METHODS = {
     georef.HELMERT: "Helmert",
@@ -150,6 +150,38 @@ def reload_layer(layer, path=None):
     layer.setDataSource(path or layer.source(), layer.name(), layer.providerType(), options, False)
 
 
+def view_path(vrt_path):
+    """Datei der Anzeige zu einer gedrehten VRT (entzerrt, außerhalb des Bildes transparent)."""
+    return os.path.splitext(vrt_path)[0] + "_view.vrt"
+
+
+def show_alpha(layer):
+    """Den Alphakanal der angezeigten Datei nutzen (oder keinen, wenn sie keinen hat)."""
+    gdal = _gdal()
+    ds = gdal.Open(layer.source())
+    if ds is None or layer.renderer() is None:
+        return
+    last = ds.GetRasterBand(ds.RasterCount).GetColorInterpretation()
+    layer.renderer().setAlphaBand(ds.RasterCount if last == gdal.GCI_AlphaBand else -1)
+    ds = None
+
+
+def show_vrt(layer, vrt_path):
+    """Layer auf ``vrt_path`` umstellen. Gedreht über eine entzerrte VRT mit Alphakanal: sonst füllt GDAL
+    das Rechteck um das Bild schwarz und verdeckt die Karte darunter."""
+    gt = read_vrt_geotransform(vrt_path)
+    shown = vrt_path
+    if gt is not None and (abs(gt[2]) > 1e-12 or abs(gt[4]) > 1e-12):
+        gdal = _gdal()
+        shown = view_path(vrt_path)
+        ds = gdal.Warp(shown, vrt_path, options=gdal.WarpOptions(format="VRT", dstAlpha=True))
+        if ds is None:
+            shown = vrt_path
+        ds = None
+    reload_layer(layer, shown)
+    show_alpha(layer)
+
+
 def show_geotransform(layer, vrt_path, gt, new_path):
     """Neue Geotransformation anzeigen: VRT ``vrt_path`` mit ``gt`` nach ``new_path``, Layer darauf umstellen.
 
@@ -162,9 +194,9 @@ def show_geotransform(layer, vrt_path, gt, new_path):
     with open(new_path, "w", encoding="utf-8") as fh:
         fh.write(text)
     set_vrt_geotransform(new_path, gt)
-    reload_layer(layer, new_path)
+    show_vrt(layer, new_path)
     if os.path.normcase(os.path.abspath(new_path)) != os.path.normcase(os.path.abspath(vrt_path)):
-        remove_files([vrt_path])
+        remove_files([vrt_path, view_path(vrt_path)])
     return new_path
 
 
@@ -206,7 +238,7 @@ def create_warped_vrt(source, gcp_path, warped_path, points, method, crs_wkt, re
         format="VRT", GCPs=gcps(points), outputSRS=crs_wkt))
     ds = None
     ds = gdal.Warp(warped_path, gcp_path, options=gdal.WarpOptions(
-        format="VRT", dstSRS=crs_wkt, resampleAlg=resampling, **warp_options(method)))
+        format="VRT", dstSRS=crs_wkt, resampleAlg=resampling, dstAlpha=True, **warp_options(method)))
     if ds is None:
         raise ValueError("cannot warp %s" % source)
     ds = None

@@ -144,8 +144,8 @@ def test_context_conditions(ribbon):
     assert ribbon.tab("bearbeiten").activate_on == ("editing_started",)
     assert not ribbon.tab("bearbeiten").contextual
     assert all(t.visible_when for t in ribbon.tabs if t.contextual)
-    assert ribbon.commands["felder"].enabled_when == ("active_layer_has_fields",)
-    assert ribbon.commands["beschriftung_schalten"].enabled_when == ("active_layer_is_vector",)
+    assert ribbon.commands["felder"].enabled_when == ("active_layer_has_fields", "single_layer")
+    assert ribbon.commands["beschriftung_schalten"].enabled_when == ("active_layer_is_vector", "single_layer")
 
 
 def test_accessibility_and_construction_without_duplicates(ribbon):
@@ -159,9 +159,14 @@ def test_accessibility_and_construction_without_duplicates(ribbon):
     (el,) = group("ansicht", "barrierefreiheit").elements
     assert isinstance(el, CommandRef) and el.command.id == "farbsehschwaeche_simulieren"
     assert "vorschau_deuteranopie" in ribbon.commands   # bleibt im Befehlsvorrat
-    (el,) = group("bearbeiten", "konstruktion").elements
+    el, technique = group("bearbeiten", "konstruktion").elements
     assert isinstance(el, Split) and el.command.id == "erweiterte_digitalisierung"
     assert [c.id for c in el.items] == ["konstruktionspanel"]
+    # Digitalisiertechnik: Icon der eingestellten Technik, Bezier und NURBS nur in QGIS 4 im Menü
+    assert technique.key == "Digitalisiertechnik" and technique.icon_state == "checked"
+    assert [c.id for c in technique.items] == ["digitalisieren_segment", "digitalisieren_kurve",
+                                               "digitalisieren_laufend", "digitalisieren_form",
+                                               "digitalisieren_bezier", "digitalisieren_nurbs"]
 
 
 @pytest.mark.parametrize("kind,tab", [("group", "gruppe_darstellung"), ("point_cloud", "punktwolke_darstellung"),

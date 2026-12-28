@@ -19,7 +19,8 @@ Parameter aus der Ribbon-Definition stehen in ``command.source.get("args")``.
 aktiven Layers. Nicht registrierte IDs erscheinen im Ribbon ausgegraut.
 """
 
-from ..core.i18n import tr
+from ..kit.i18n import tr
+from ..kit.command_env import CommandEnv  # noqa: F401 (Name für Aufrufer dieses Moduls)
 
 KINDS = ("button", "control", "gallery")
 
@@ -74,52 +75,3 @@ class GalleryEntry(object):
         self.tooltip = tooltip
         self.section = section      # Überschrift, unter der der Eintrag steht
         self.motif = motif          # Motiv des Icon-Sets (Schlüssel unter „oberflaeche“); sonst ``icon``
-
-
-class CommandEnv(object):
-    """Umgebung der eigenen Befehle: ``iface``, Layer-Beobachter, eigene Objekte.
-
-    Objekte, die Fabriken anlegen (QActions, Gruppen), werden über ``keep``
-    festgehalten und in ``close`` gelöscht. ``shared`` legt ein Objekt je
-    Schlüssel nur einmal an (z. B. gemeinsame Gruppe der Abfragemodi).
-    Signale von QGIS-Objekten (Karte, Projekt) verbinden Befehle über ``hub``;
-    der Hub wird beim Entladen zentral getrennt. ``host`` ist die Anordnung des
-    Ribbons (``arrangements.Arrangements``) für Befehle, die den Ribbon selbst
-    anpassen (Galerie anpassen); ohne Plugin None. ``designer`` ist das
-    Layout-Fenster (``QgsLayoutDesignerInterface``), zu dem der Ribbon gehört;
-    im Hauptfenster None. ``items`` ist die Auswahl dieses Fensters
-    (``layout_state.LayoutSelection``), im Hauptfenster None.
-    """
-
-    def __init__(self, iface, layers=None, settings=None, hub=None, host=None, designer=None, items=None):
-        self.iface = iface
-        self.layers = layers        # LayerWatch oder None
-        self.settings = settings    # QgsSettings (None: QGIS-Einstellungen; Tests: eigene Datei)
-        self.hub = hub              # zentraler SignalHub (None: Befehle verbinden nichts)
-        self.host = host            # Arrangements oder None
-        self.designer = designer    # QgsLayoutDesignerInterface oder None
-        self.items = items          # LayoutSelection des Layout-Fensters oder None
-        self._owned = []
-        self._shared = {}
-
-    def keep(self, obj):
-        self._owned.append(obj)
-        return obj
-
-    def shared(self, key, create):
-        if key not in self._shared:
-            self._shared[key] = self.keep(create())
-        return self._shared[key]
-
-    def close(self):
-        self._shared.clear()
-        while self._owned:
-            obj = self._owned.pop()
-            close = getattr(obj, "close_binding", None)
-            if close is not None:
-                close()
-            if hasattr(obj, "deleteLater"):
-                try:
-                    obj.deleteLater()
-                except RuntimeError:
-                    pass

@@ -16,7 +16,7 @@ Settings are not stored in projects. Only domains of layers without a suitable d
 | Tabs, groups and Quick Access in the editor | **Restore Defaults** in the editor (can be undone) |
 | a single group | menu ⋯ of the group in the editor |
 | Quick Access only | **Restore Defaults** in the ▾ menu |
-| KeyTips only | **Reset All** in Customize KeyTips |
+| KeyTips only | **Reset All** on the page Keyboard of the ribbon settings |
 | everything | delete the group `qgis_ribbon` in **Settings › Options › Advanced** (Advanced Settings Editor) and restart QGIS |
 
 Save your arrangement first with **Arrangements › Export …** if you might want it back.
@@ -27,7 +27,7 @@ Save your arrangement first with **Arrangements › Export …** if you might wa
 The classic QGIS interface is active. Choose **View › Ribbon Interface**.
 
 **The QGIS menu bar is missing.**
-It is hidden. Choose **Hide QGIS Menu Bar** in the ▾ menu again. Until then the menus are available via the **☰** button at the left of the header, see [Appearance](appearance.md).
+It is hidden. Uncheck **Hide QGIS Menu Bar** in the ribbon settings (page General). Until then the menus are available via the **☰** button at the left of the header, see [Appearance](appearance.md).
 
 **A command is grayed out.**
 It needs a matching active layer (for example a vector layer, or a layer in edit mode), or a selection. The tooltip shows the reason. Commands of plugins that are not loaded and of deleted scripts are hidden.

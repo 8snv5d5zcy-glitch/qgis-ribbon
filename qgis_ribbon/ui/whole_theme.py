@@ -2,13 +2,18 @@
 
 Legt ein Stylesheet über das QGIS-Hauptfenster und die Layout-Fenster: Menüleiste,
 Statusleiste, Docks (Layerbaum, Browser, Verarbeitung …), verbleibende
-Werkzeugleisten und Trenner im selben Stil wie der Ribbon. Die Kartenansicht und
+Werkzeugleisten und Trenner im selben Stil wie der Ribbon. Die Rollbalken aller Fenster
+(auch Attributtabelle und Dialoge) bekommen über das Stylesheet der Anwendung den Akzent. Die Kartenansicht und
 die Seite im Layout bleiben unberührt.
 
 Dazu kommt eine Anwendungspalette aus den Tokens: Viele QGIS-Ansichten
 (Layerbaum, Browser) zeichnen ihre Schrift über eigene Modelle mit der
 Palettenfarbe ``Text``, die kein Stylesheet erreicht. Ohne eigene Palette
 stünde im dunklen Modus schwarze Schrift auf dunklem Grund.
+
+Im dunklen Modus kommen Regeln für Druckknöpfe dazu (``button_qss``), weil
+der native Windows-Stil deren Fläche unabhängig von der Palette hell zeichnet.
+Die Hinweis-Symbole im Layerbaum hellt ``layer_tree_indicators`` auf.
 
 Vorheriges Stylesheet und vorherige Palette werden beim ersten Anwenden
 gesichert und beim Abschalten und Entladen unverändert zurückgesetzt.
@@ -22,7 +27,7 @@ from qgis.PyQt.QtCore import QTimer
 from qgis.PyQt.QtGui import QColor, QPalette
 from qgis.PyQt.QtWidgets import QApplication, QLineEdit, QStatusBar
 
-from . import theme
+from ..kit import theme
 
 MARKER = "/* qgis_ribbon:kontur */"
 # Meldungsfeld der QGIS-Statusleiste: QGIS schreibt die Schriftfarbe beim Start fest in dessen
@@ -55,6 +60,42 @@ def menu_button_qss(t, scope):
          "subcontrol-origin: padding; subcontrol-position: bottom right; }") % (b, chev),
         "%s::menu-indicator:open { image: url(%s); }" % (b, chev_on),
         "%s:open { background: %s; }" % (b, c("press")),
+    ])
+
+
+def button_qss(t):
+    """Druckknöpfe in QGIS-Dialogen und Docks (nur im dunklen Modus).
+
+    Der native Windows-Stil („windowsvista“, Standard von QGIS) zeichnet die
+    Fläche eines QPushButton hell, gleich welche Palette gilt; die Schrift
+    nimmt er aber aus der Palette (``ButtonText``, im dunklen Modus hell).
+    Ergebnis: helle Schrift auf hellem Knopf. Darum bekommen die Knöpfe Fläche,
+    Rand und Schrift aus den Tokens.
+
+    Mit eigenem Rand entfällt die Mindestbreite des Systemstils; Knöpfe einer
+    Button-Leiste (OK, Abbrechen) bekommen eine eigene. Die Operator-Knöpfe des
+    Ausdruckseditors (=, +, ||, Klammern …) stehen zu zehnt in einem höchstens
+    300 px breiten Rahmen (``mOperatorsGroupBox``); nativ quetscht QGIS sie auf
+    rund 25 px. Mit Stylesheet werden sie nur so breit wie Zeichen und
+    Innenabstand (dahinter steht ein Abstandshalter), darum ist der Innenabstand
+    dort knapp, aber nicht null.
+    """
+    c = lambda k: theme.css(k, t)  # noqa: E731
+    chev = theme.asset("chevron_down", "muted", t)
+    return "\n".join([
+        ("QPushButton { background: %s; color: %s; border: 1px solid %s; border-radius: 5px; "
+         "padding: 3px 10px; }") % (c("surf"), c("text"), c("bord")),
+        "QPushButton:hover { background: %s; border-color: %s; }" % (c("hover"), c("muted")),
+        "QPushButton:pressed { background: %s; }" % c("press"),
+        "QPushButton:checked { background: %s; color: %s; border-color: %s; }" % (c("accS"), c("accT"), c("accB")),
+        "QPushButton:default, QPushButton:focus { border-color: %s; }" % c("acc"),
+        "QPushButton:disabled { color: %s; border-color: %s; }" % (c("faint"), c("div")),
+        'QPushButton[flat="true"] { background: transparent; border-color: transparent; }',
+        'QPushButton[flat="true"]:hover { background: %s; }' % c("hover"),
+        ("QPushButton::menu-indicator { image: url(%s); width: 9px; height: 9px; "
+         "subcontrol-origin: padding; subcontrol-position: right center; }") % chev,
+        "QDialogButtonBox QPushButton { min-width: 60px; }",
+        "QFrame#mOperatorsGroupBox QPushButton { padding: 2px 6px; }",
     ])
 
 
@@ -95,6 +136,13 @@ def whole_qss(t):
          "selection-background-color: %s; selection-color: %s; outline: 0px; "
          "alternate-background-color: %s; }") % (c("surf"), c("text"), c("accS"), c("accT"), c("win")),
         "QDockWidget QAbstractItemView::item { padding: 1px 2px; }",
+        # Bedienfeld „Elemente“ im Layout-Fenster: Sichtbarkeit und Sperren als Kästchen der Liste;
+        # der native Stil zeichnet sie im Dunklen schwarz auf schwarz (Bugliste Nr. 9). Nur diese
+        # Liste: In der Layerliste zeichnet ExclusiveRadioStyle die Kästchen (layer_tree_style).
+        ("QgsLayoutItemsListView::indicator { width: 13px; height: 13px; border: 1px solid %s; "
+         "border-radius: 3px; background: %s; }") % (c("muted"), c("surf")),
+        "QgsLayoutItemsListView::indicator:checked { background: %s; border-color: %s; image: url(%s); }"
+        % (c("acc"), c("acc"), theme.asset("check", "surf", t)),
         "QDockWidget QAbstractItemView::item:hover { background: %s; }" % c("hover"),
         "QDockWidget QAbstractItemView::item:selected { background: %s; color: %s; }" % (c("accS"), c("accT")),
         ("QDockWidget QHeaderView::section { background: %s; color: %s; border: 0px; "
@@ -121,7 +169,18 @@ def whole_qss(t):
     ]
     # Menüs der Menüleiste (eigene Fenster, erben das Stylesheet über die Menüleiste)
     rules += [rule for rule in theme.widgets_qss(t).splitlines() if rule.startswith(("QMenu", "QToolTip"))]
+    if theme.is_dark(t):
+        rules.append(button_qss(t))
     return "\n".join(rules)
+
+
+def app_qss(t):
+    """Stylesheet der Anwendung: nur Rollbalken.
+
+    Attributtabelle, Layer-Eigenschaften und andere QGIS-Fenster liegen nicht unter dem Hauptfenster,
+    dessen Stylesheet erreicht sie nicht. Der native Griff ist im Dunklen fast so dunkel wie der Grund.
+    """
+    return MARKER + "\n" + theme.scrollbar_qss(t)
 
 
 def whole_palette(t, base):
@@ -152,33 +211,53 @@ def whole_palette(t, base):
 class WindowSheet(object):
     """Stylesheet des Gesamtbilds an einem Fenster setzen und exakt zurücknehmen."""
 
-    def __init__(self, window):
-        self.window = window
+    def __init__(self, window, build=None):
+        self.window = window   # Fenster oder QApplication
+        self.build = build or whole_qss
         self.active = False
         self._before = None
         self._applied = None
+        self._sheet = None   # eigener Block, wie zuletzt gesetzt
+
+    def _without_own(self, current):
+        """Stylesheet ohne den eigenen Block; Fremdes davor und dahinter bleibt."""
+        if self._sheet and self._sheet in current:
+            head, _sep, tail = current.partition(self._sheet)
+            if head.endswith("\n"):
+                head = head[:-1]
+            elif tail.startswith("\n"):
+                tail = tail[1:]
+            return head + tail
+        return current.split(MARKER)[0][:-1] if MARKER in current else current
 
     def apply(self, tokens=None):
         t = tokens or theme.current()
+        current = self.window.styleSheet()
         if not self.active:
-            self._before = self.window.styleSheet()
+            self._before = current
             self.active = True
-        elif self.window.styleSheet() != self._applied:
+        elif current != self._applied:
             # Jemand anderes hat das Stylesheet inzwischen geändert: dessen Stand übernehmen
-            current = self.window.styleSheet()
-            self._before = current.split(MARKER)[0][:-1] if MARKER in current else current
-        sheet = whole_qss(t)
+            self._before = self._without_own(current)
+        sheet = self.build(t)
+        self._sheet = sheet
         self._applied = (self._before + "\n" + sheet) if self._before else sheet
-        self.window.setStyleSheet(self._applied)
+        # nur bei echter Änderung: am QApplication poliert Qt sonst alle Widgets aller Fenster neu
+        if current != self._applied:
+            self.window.setStyleSheet(self._applied)
 
     def restore(self):
         if not self.active:
             return
         self.active = False
-        if self.window.styleSheet() == self._applied:
+        current = self.window.styleSheet()
+        if current == self._applied:
             self.window.setStyleSheet(self._before)
+        elif self._sheet and self._sheet in current:
+            self.window.setStyleSheet(self._without_own(current))   # Fremdes angehängt: nur den eigenen Block
         self._before = None
         self._applied = None
+        self._sheet = None
 
     def update(self, on, tokens=None):
         if on:
@@ -198,6 +277,7 @@ class WholeTheme(object):
         self.mw = main_window
         self.app = QApplication.instance()
         self.sheet = WindowSheet(main_window)
+        self.app_sheet = WindowSheet(self.app, app_qss)
         self.active = False
         self._palette_before = None
         self._palette_applied = None
@@ -252,6 +332,7 @@ class WholeTheme(object):
         elif self._foreign_palette():
             self._palette_before = QPalette(self.app.palette())
         self.sheet.apply(t)
+        self.app_sheet.apply(t)
         pal = whole_palette(t, self._palette_before)
         self._palette_applied = pal
         if self.app.palette() != pal:
@@ -273,6 +354,7 @@ class WholeTheme(object):
         self.active = False
         self._restore_messages()
         self.sheet.restore()
+        self.app_sheet.restore()
         if self.app.palette() == self._palette_applied:
             self.app.setPalette(self._palette_before)
             self._repolish_later(self.mw.styleSheet())

@@ -6,7 +6,7 @@ Alles im Ribbon lässt sich ändern: Tabs und Gruppen ausblenden oder löschen, 
 
 ## Der Editor
 
-**Ribbon anpassen …** im Menü ▾ der Schnellzugriffsleiste oder im Rechtsklick-Menü des Ribbons öffnet den Editor. Er sieht aus wie das Ribbon selbst.
+**Ribbon anpassen …** im Rechtsklick-Menü des Ribbons öffnet den Editor. Er sieht aus wie das Ribbon selbst.
 
 ![Ribbon anpassen](../images/de/editor.png)
 
@@ -66,9 +66,28 @@ Auch die Dropdowns von Split-Buttons und Menüs lassen sich füllen, zum Beispie
 
 Reihenfolge und Einträge legt **Dropdown anpassen …** in den Eigenschaften des Buttons fest, im selben Dialog wie bei Galerien. Auch hier stehen Befehle anderer Plugins zur Wahl. Die Änderung gilt überall, wo der Button steht, und lässt sich im Editor rückgängig machen. Fehlt ein Plugin später, ist sein Eintrag ausgeblendet, bis es wieder geladen ist.
 
+## Eigene Dropdowns, Menüs und Galerien
+
+Aus jedem einfachen Button lässt sich im Editor ein Dropdown, ein Menü oder eine Galerie machen. Die drei Formen unterscheiden sich so:
+
+- **Dropdown** (Split-Button): Der Button behält seinen Befehl. Ein Klick darauf führt ihn aus, der Pfeil ▾ daneben öffnet die Liste weiterer Befehle. Beschriftung und Icon kommen vom Hauptbefehl.
+- **Menü:** Der ganze Button öffnet nur die Liste, er führt selbst nichts aus. Er hat eine eigene Beschriftung und zeigt das Icon eines seiner Einträge.
+- **Galerie:** Der Button öffnet ein Feld mit Icon-Kacheln (2 bis 6 Spalten). Das passt für viele ähnliche Befehle, die man am Icon erkennt. Galerien direkt im Ribbon, deren Kacheln ohne Aufklappen sichtbar sind, bleiben den mitgelieferten vorbehalten.
+
+So entsteht eines:
+
+1. Im Editor den Button mit der rechten Maustaste anklicken und **Als Dropdown …**, **Als Menü …** oder **Als Galerie …** wählen. Dieselben Knöpfe stehen in den Eigenschaften unter **Umwandeln in**.
+2. Im folgenden Dialog die Einträge wählen und sortieren, wie bei Galerien. **Abbrechen** lässt den Button, wie er war.
+
+Schneller geht es durch Ziehen: Einen Befehl aus der Palette oder eine andere Kachel auf die Mitte eines einfachen Buttons ziehen. Beim Loslassen fragt der Editor, ob daraus ein Dropdown, ein Menü oder eine Galerie werden soll, oder ob der Befehl daneben eingefügt wird.
+
+In den Eigenschaften eines eigenen Dropdowns lassen sich die **Form** wechseln (die Einträge bleiben), bei Menü und Galerie die **Beschriftung** (auch mit F2) und das **Icon** aus den Einträgen wählen, bei Galerien die **Spalten**. **Dropdown anpassen …** ändert die Einträge; das geht auch im Ribbon mit der rechten Maustaste auf ein eigenes Menü oder eine eigene Galerie. **Wieder Einzelbutton** macht den Button wieder einfach und fragt, ob die übrigen Einträge als Buttons in der Gruppe bleiben.
+
+Hinein dürfen nur Buttons, keine Steuerelemente, Galerien oder Menüs; Dropdowns lassen sich also nicht verschachteln. Jeder Schritt lässt sich rückgängig machen. Eigene Dropdowns gehören zur Gruppe, in der sie stehen: Sie werden mit der Anordnung gespeichert, exportiert und importiert und verschwinden, wenn die Gruppe zurückgesetzt oder gelöscht wird.
+
 ## Anordnungen
 
-Das Untermenü **Anordnungen** im Menü ▾ und im Rechtsklick-Menü verwaltet die Anordnungen:
+Das Untermenü **Anordnungen** im Rechtsklick-Menü verwaltet die Anordnungen:
 
 - Die zuletzt geladene oder gespeicherte Anordnung ist die aktuelle; sie ist abgehakt. **Anordnung „…“ speichern** schreibt Änderungen in sie zurück, ohne Rückfrage. Ohne aktuelle Anordnung heißt der Eintrag **Anordnung speichern …** und fragt nach einem Namen.
 - **Aktuelle Anordnung speichern unter …** legt eine neue Anordnung an. Gibt es den Namen schon, fragt das Ribbon, ob sie überschrieben werden soll.

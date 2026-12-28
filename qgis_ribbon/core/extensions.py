@@ -29,6 +29,14 @@ Anordnung sie nicht verliert. Der Ribbon zeigt sie nicht (``visible``), der
 Editor schon; dort lassen sie sich entfernen (``core.editor.orphan_ids``).
 Kommt das Plugin zurück, ist der Eintrag wieder da.
 
+Stabile Schlüssel (ab 1.9): Ein Teil des Schlüssels ist ``@<objectName>``, wenn das
+Menü bzw. die Aktion einen objectName hat, der an diesem Ort (Menü, Leiste, Dropdown)
+eindeutig ist; sonst der Text wie bisher. So überstehen Einträge einen Sprachwechsel von
+QGIS und umbenannte Texte. Gespeicherte Daten mit alten Schlüsseln (aus Texten) schreibt
+``migrate_stored`` um: über die Zuordnung alt -> neu aus dem Katalog (``key_aliases``), sonst über
+gleiche Wurzel, gleiche Tiefe und gleichen letzten Teil aus dem objectName (etwa ein
+Untermenü ohne objectName, dessen Titel sich mit der Sprache ändert), wenn das eindeutig ist (``fallback_key``).
+
 Schlüssel dürfen kein Komma enthalten (Schnellzugriff wird kommagetrennt
 gespeichert) und keinen Schrägstrich in einem Teil; beides wird mit ``%``
 maskiert (``key``).
@@ -41,7 +49,7 @@ from typing import Optional, Tuple
 import dataclasses
 
 from .model import CommandRef, Command, Gallery, Group, Menu, Ribbon, Row, Source, Split, SubMenu, Tab
-from .i18n import tr
+from ..kit.i18n import tr
 
 PLUGIN_PREFIX = "plugin:"
 TOOLBOX_PREFIX = "verarbeitung:"
@@ -89,6 +97,131 @@ def unique_key(k, taken):
     return "%s#%d" % (k, n)
 
 
+NAME_MARK = "@"
+
+# Eingebettete Felder in Plugin-Leisten: gespiegelt (Combobox, Layer-Combobox, Zahlenfeld);
+# alle anderen zeigt ein Knopf „Leiste anzeigen“ (``BAR``) mit der Leiste als Popup
+MIRROR_FIELDS = ("combo", "layer_combo", "spin")
+BAR = "bar"
+BAR_PART = NAME_MARK + "ribbon_leiste"   # Schlüsselteil des Knopfs „Leiste anzeigen“
+
+
+def name_counts(names):
+    """objectName -> Anzahl an einem Ort (leere Namen zählen nicht)."""
+    out = {}
+    for n in names:
+        if n:
+            out[n] = out.get(n, 0) + 1
+    return out
+
+
+def stable_part(name, text, counts):
+    """Schlüsselteil: ``@objectName``, wenn er am Ort eindeutig ist, sonst der Text."""
+    if name and counts.get(name) == 1:
+        return NAME_MARK + name
+    return text
+
+
+def key_aliases(legacy, current):
+    """Alte Schlüssel -> heutige; nur, wo sie sich unterscheiden und der alte heute nichts anderes ist."""
+    return {old: new for old, new in legacy.items() if old != new and old not in current}
+
+
+def fallback_key(old, current, taken=()):
+    """Heutiger Schlüssel für einen verschwundenen: gleiche Wurzel, Tiefe und letzter Teil, nur eindeutig.
+
+    Der letzte Teil muss aus dem objectName stammen (ein Text wie „Über …“ kommt in vielen Plugins
+    vor). Abweichen dürfen nur Teile aus Texten (Titel eines Untermenüs ohne objectName); ein
+    objectName ändert sich nicht mit der Sprache. Schlüssel in ``taken`` (schon gespeichert) zählen nicht.
+    """
+    parts = old.split("/")
+    if len(parts) < 2 or not parts[-1].startswith(NAME_MARK):
+        return None
+
+    def fits(k):
+        other = k.split("/")
+        if len(other) != len(parts) or other[0] != parts[0] or other[-1] != parts[-1]:
+            return False
+        return all(a == b or not (a.startswith(NAME_MARK) or b.startswith(NAME_MARK))
+                   for a, b in zip(parts[1:-1], other[1:-1]))
+
+    hits = [k for k in current if k not in taken and fits(k)]
+    return hits[0] if len(hits) == 1 else None
+
+
+def migrate_id(command_id, aliases, current, taken=(), fallback=True):
+    """Befehls-ID mit altem Plugin-Schlüssel -> ID mit heutigem; sonst unverändert."""
+    if not isinstance(command_id, str) or not command_id.startswith(PLUGIN_PREFIX):
+        return command_id
+    k = command_id[len(PLUGIN_PREFIX):]
+    if k in current:
+        return command_id
+    new = aliases.get(k) or (fallback_key(k, current, taken) if fallback else None)
+    return plugin_id(new) if new else command_id
+
+
+def _rewrite_ids(text, fn):
+    """``fn`` auf jede Befehls-ID in ``text``: ganze ID, kommagetrennte Liste, ``<Tab>/<ID>``."""
+    if text.startswith(PLUGIN_PREFIX):
+        return fn(text)
+    if "," in text and PLUGIN_PREFIX in text:
+        return ",".join(fn(t) if t.startswith(PLUGIN_PREFIX) else t for t in text.split(","))
+    head, sep, tail = text.partition("/")
+    if sep and tail.startswith(PLUGIN_PREFIX):
+        return head + sep + fn(tail)
+    return text
+
+
+def _strings(value):
+    """Alle Texte in ``value`` (Werte und dict-Schlüssel)."""
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for k, v in value.items():
+            yield from _strings(k)
+            yield from _strings(v)
+    elif isinstance(value, list):
+        for v in value:
+            yield from _strings(v)
+
+
+def migrate_stored(data, aliases, current, fallback=True):
+    """Gespeicherte Daten (Anordnung, Anordnungen, Schnellzugriff, KeyTips) umschreiben.
+
+    Ersetzt Befehls-IDs unter ``command``, in Listen, in kommagetrennten Texten
+    (Schnellzugriff) und in Schlüsseln von dicts (Dropdowns unter ``menus``,
+    KeyTips ``<Tab>/<ID>``). Liefert die neuen Daten; unverändert -> dasselbe Objekt.
+    ``fallback``: auch über ``fallback_key`` zuordnen (nur nach dem Umstieg oder einem
+    Sprachwechsel, sonst landete der Eintrag eines deinstallierten Plugins bei einem anderen).
+    """
+    if not aliases and not current:
+        return data
+    taken = set()
+    for text in _strings(data):   # Rückfall nie auf einen Eintrag, der schon gespeichert ist (sonst doppelt)
+        _rewrite_ids(text, lambda c: taken.add(c[len(PLUGIN_PREFIX):]) or c)
+
+    def one(text):
+        return _rewrite_ids(text, lambda c: migrate_id(c, aliases, current, taken, fallback))
+
+    def walk(value):
+        if isinstance(value, str):
+            return one(value)
+        if isinstance(value, dict):
+            out = {}
+            for k, v in value.items():
+                nk = one(k) if isinstance(k, str) else k
+                if nk != k and nk in value:
+                    continue        # unter dem neuen Schlüssel schon gespeichert: der bleibt
+                out[nk] = walk(v)
+            return value if out == value else out
+        if isinstance(value, list):
+            out = [walk(v) for v in value]
+            return value if out == value else out
+        return value
+
+    return walk(data)
+
+
 def slug(text):
     return _SLUG.sub("_", (text or "").lower().translate(_FOLD)).strip("_")
 
@@ -105,6 +238,52 @@ class FoundAction:
     items: Tuple[str, ...] = ()       # Schlüssel der Dropdown-Einträge (Split-Button, Menü)
     parent: Optional[str] = None      # Eintrag im Dropdown dieser Aktion, kein eigener Button
     menu: bool = False                # Untermenü ohne eigene Aktion (Dropdown, kein Befehl)
+    field: Optional[str] = None       # eingebettetes Feld einer Leiste (``FIELD_KINDS``), Spiegel im Ribbon
+
+
+_FOUND_FIELDS = ("label", "group", "description", "algorithm", "items", "parent", "menu", "field")
+DIFF_LIMIT = 10     # Schlüssel je Liste im Strukturdiff (Mitschnitt)
+
+
+def structure_diff(old, new, old_bars=0, new_bars=0, texts=False):
+    """Was sich zwischen zwei Suchläufen geändert hat (für den Leistungs-Mitschnitt).
+
+    ``old``/``new``: Folgen von ``FoundAction``; ``old_bars``/``new_bars``: Zahl der Leisten oder
+    deren Kennungen. Ergebnis: ``added``, ``removed`` (Schlüssel), ``changed`` (Schlüssel -> Felder,
+    mit ``texts`` alter und neuer Wert der Textfelder), ``order`` (gleiche Schlüssel, andere
+    Reihenfolge), ``bars`` (Leisten geändert). Listen höchstens ``DIFF_LIMIT`` lang, ``more`` zählt den Rest.
+    """
+    before = {f.key: f for f in old}
+    after = {f.key: f for f in new}
+    added = [k for k in after if k not in before]
+    removed = [k for k in before if k not in after]
+    changed = {}
+    for k, f in after.items():
+        g = before.get(k)
+        if g is None or g == f:
+            continue
+        fields = [n for n in _FOUND_FIELDS if getattr(g, n) != getattr(f, n)]
+        if texts:
+            changed[k] = {n: [getattr(g, n), getattr(f, n)] for n in fields}
+        else:
+            changed[k] = fields
+    out = {}
+    more = 0
+    for name, value in (("added", added), ("removed", removed)):
+        if value:
+            out[name] = value[:DIFF_LIMIT]
+            more += max(0, len(value) - DIFF_LIMIT)
+    if changed:
+        keys = list(changed)
+        out["changed"] = {k: changed[k] for k in keys[:DIFF_LIMIT]}
+        more += max(0, len(keys) - DIFF_LIMIT)
+    if not out and [f.key for f in old] != [f.key for f in new]:
+        out["order"] = True
+    if old_bars != new_bars:
+        out["bars"] = True
+    if more:
+        out["more"] = more
+    return out
 
 
 @dataclass(frozen=True)
@@ -153,6 +332,10 @@ def menu_id(menu_key):
 
 
 def plugin_command(found):
+    if found.field in MIRROR_FIELDS:
+        return Command(id=plugin_id(found.key), label=found.label, kind="control",
+                       source=Source("extension", {"key": found.key, "field": found.field}),
+                       description=found.description or tr("Extension “%s”") % found.group)
     return Command(id=plugin_id(found.key), label=found.label,
                    source=Source("extension", {"key": found.key}),
                    description=found.description or tr("Extension “%s”") % found.group)
@@ -178,6 +361,8 @@ def placeholder(command_id):
     if is_plugin(command_id):
         k = command_id[len(PLUGIN_PREFIX):]
         label = unescape(k.rsplit("/", 1)[-1]) or k
+        if label.startswith(NAME_MARK):      # Teil aus dem objectName: ohne Markierung zeigen
+            label = label[len(NAME_MARK):] or label
         return Command(id=command_id, label=label, source=Source("extension", {"key": k, "placeholder": True}),
                        description=tr("Extension not loaded"))
     return None
@@ -192,8 +377,9 @@ def referenced_ids(*data):
     """IDs von Laufzeitbefehlen in gespeicherten Daten (Anordnung, Anordnungen, Schnellzugriff).
 
     Durchsucht dicts und Listen nach ``"command": ID``, Listen/kommagetrennten
-    Texten unter ``quick_access`` und den Einträgen unter ``galleries`` und
-    ``menus`` (Galerie-ID bzw. Elementschlüssel -> Liste der IDs).
+    Texten unter ``quick_access``, den Einträgen unter ``galleries`` und
+    ``menus`` (Galerie-ID bzw. Elementschlüssel -> Liste der IDs) und in eigenen
+    Dropdowns (``own``).
     """
     out = set()
 
@@ -205,6 +391,12 @@ def referenced_ids(*data):
                 elif k in ("galleries", "menus") and isinstance(v, dict):
                     for ids in v.values():
                         walk(ids, quick=True)
+                elif k == "own" and isinstance(v, dict):
+                    # Eigenes Dropdown: Hauptbefehl, Einträge und Icon-Eintrag
+                    walk(v.get("items"), quick=True)
+                    for key in ("command", "icon"):
+                        if is_runtime(v.get(key)):
+                            out.add(v[key])
                 else:
                     walk(v, quick=(k == "quick_access"))
         elif isinstance(value, (list, tuple)):

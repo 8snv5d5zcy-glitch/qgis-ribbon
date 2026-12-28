@@ -30,3 +30,13 @@ Problems such as values that do not fit the field type are shown below the list,
 | Scale Range, Opacity, Blending Mode | Vector Layer › Appearance | settings of the active layer |
 | Labeling controls | Vector Layer › Labeling | field, font, size, color and placement of labels |
 | Brightness, Contrast, Gamma, Band Combination | Raster Layer › Appearance | display of the active raster |
+
+## Attribute table navigation
+
+In every attribute table, as a window or docked:
+
+- **Alt+↓** and **Alt+↑** move to the next or previous row, select the feature, zoom to it and flash it briefly. With the focus on the map or the Layers panel, this applies to the table used last.
+- A **double-click on the row number** zooms to the feature too.
+- A cell is edited only after a **double-click** or **F2**, not on the first click, so no value is overwritten by accident.
+
+Everything is on from the start. The page **Attribute Table** of the ribbon settings switches each part off and sets the zoom: **Margin per side** (in percent of the feature size), **Minimum scale** (never closer, useful for points) or a **Fixed scale** (the feature always centred at this scale). Switched off, the table behaves as usual in QGIS.

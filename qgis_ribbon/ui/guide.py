@@ -6,7 +6,7 @@ Dateien zeigt GitHub als Dokumentation. ``HelpBrowser`` stellt sie mit
 ``QTextBrowser.setMarkdown`` dar: Links auf andere Seiten bleiben im Fenster
 (mit Zurück/Vor), Links ins Netz öffnet der Standardbrowser. Bilder werden
 auf die Fensterbreite verkleinert. Sprache wie die Oberfläche
-(``core.i18n``); fehlt eine Seite, gilt die englische.
+(``kit.i18n``); fehlt eine Seite, gilt die englische.
 
 Aufrufwege: Button „?“ in der Kopfzeile des Ribbons, Menü ▾ und Rechtsklick
 („Ribbon-Anleitung …“), QGIS-Menü Hilfe › Plugins und „Hilfe“ in den
@@ -23,12 +23,13 @@ from qgis.PyQt.QtGui import QDesktopServices, QImageReader, QTextCursor
 from qgis.PyQt.QtWidgets import (QApplication, QDialog, QDialogButtonBox, QHBoxLayout, QTextBrowser,
                                  QToolButton, QVBoxLayout)
 
-from ..core import i18n
-from ..core.i18n import tr
-from . import theme
+from ..kit import i18n
+from ..kit.i18n import tr
+from ..kit import theme
+from ..kit import lifetime
 
 HELP_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "help")
-TOPICS = ("index", "ribbon", "layout", "keyboard", "customize", "appearance", "extensions", "tools",
+TOPICS = ("index", "ribbon", "project", "layout", "keyboard", "customize", "appearance", "extensions", "tools",
           "georeference", "troubleshooting")
 ONLINE = "https://github.com/8snv5d5zcy-glitch/qgis-ribbon/blob/main/qgis_ribbon/help/%s/%s.md"
 TITLE = tr("QGIS Ribbon Guide")
@@ -206,7 +207,7 @@ def close_help():
     if dlg is not None:
         dlg.close()
         dlg.setParent(None)
-        dlg.deleteLater()
+        lifetime.dispose(dlg)
 
 
 def help_button(box, topic, parent):

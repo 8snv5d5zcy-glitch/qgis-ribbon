@@ -7,7 +7,7 @@ statisch, ``QAction.associatedWidgets`` heißt dort ``associatedObjects`` und
 """
 import sys
 
-from qgis.PyQt.QtCore import QT_VERSION, QEvent
+from qgis.PyQt.QtCore import QT_VERSION
 from qgis.PyQt.QtGui import QFontDatabase
 
 
@@ -26,6 +26,14 @@ def font_styles(family):
         return QFontDatabase().styles(family)     # Qt5
 
 
+def font_families():
+    """Alle Schriftfamilien (leer, wenn die Plattform keine kennt, z. B. „offscreen“ unter Windows)."""
+    try:
+        return QFontDatabase.families()           # Qt6: statisch
+    except TypeError:
+        return QFontDatabase().families()         # Qt5
+
+
 def font_style_string(font):
     """Name des Schriftschnitts einer ``QFont``."""
     try:
@@ -41,7 +49,7 @@ def action_widgets(action):
     return action.associatedWidgets()
 
 
-PALETTE_CHANGE = QEvent.Type.ApplicationPaletteChange
+from ..kit.qt_compat import PALETTE_CHANGE  # noqa: E402,F401 (Brücke liegt im kit, hier für Aufrufer der Oberfläche)
 
 # macOS mit PyQt5 (QGIS 3): Ein app-weiter Ereignisfilter in Python bringt QGIS in sip zum Absturz, sobald Qt
 # ihm ein Objekt übergibt, dessen Typ sip nicht bestimmen kann (Zeitgeber-Ereignis, Objekt im Abbau). Dort

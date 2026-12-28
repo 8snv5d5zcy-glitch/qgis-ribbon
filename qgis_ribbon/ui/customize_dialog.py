@@ -22,10 +22,12 @@ from qgis.PyQt.QtWidgets import (QAbstractItemView, QDialog, QDialogButtonBox,
 from ..core import customization as cz
 from ..core.model import CommandRef, Menu, Row, Split
 from ..core.search import fold, ribbon_entries
-from . import guide, icons, theme
+from . import guide, icons
+from ..kit import theme
 from .controls.buttons import MENU_ARROW
 from .editor_widgets import element_icon
-from ..core.i18n import tr
+from ..kit.i18n import tr
+from ..kit import lifetime
 
 LOG_TAG = "QGIS Ribbon"
 GALLERY_TITLE = tr("Customize Gallery")
@@ -148,7 +150,24 @@ class GalleryDialog(QDialog):
         kind, key = self.target
         self.gallery_id = key if kind == "gallery" else None
         self.result_ids = None
-        if kind == "gallery":
+        self.own = kind == "own"
+        if self.own:
+            # Eigenes Dropdown aus dem Editor: kein Standard, mindestens ein Eintrag
+            from ..core.editor import dropdown_label
+            arr = editor.arr if editor is not None else arrangements.current()
+            found = cz.find_own(arr, key)
+            own = found[1].own if found is not None else cz.OwnDropdown(id=key)
+            self.standard_ids = None
+            self.needs_items = True
+            allowed = lambda cmd: cz.gallery_item_allowed(cmd) and cmd.id != own.command  # noqa: E731
+            title = "%s: %s" % (GALLERY_TITLE if own.form == "gallery" else DROPDOWN_TITLE,
+                                dropdown_label(self.base, self.target, arr))
+            where = {"split": tr("The items appear in this order below the main command “%s”.")
+                     % cz.own_label(self.base, own),
+                     "menu": tr("The items appear in this order in the menu."),
+                     "gallery": tr("The items appear as tiles in the dropdown.")}[own.form]
+            self._own_ids = cz.dropdown_ids(arr, self.base, self.target)
+        elif kind == "gallery":
             command = cz.galleries(self.base)[key]
             self.standard_ids = cz.standard_gallery_ids(self.base, key)
             self.needs_items = command.gallery.display == "ribbon"
@@ -209,12 +228,16 @@ class GalleryDialog(QDialog):
         self.reset_button = QPushButton(tr("Restore Defaults"), self)
         self.buttons.addButton(self.reset_button, QDialogButtonBox.ButtonRole.ResetRole)
         self.reset_button.clicked.connect(self.reset)
+        self.reset_button.setVisible(not self.own)   # eigene Dropdowns haben keinen Standard
         guide.help_button(self.buttons, "customize", self)
         self.buttons.accepted.connect(self.save)
         self.buttons.rejected.connect(self.reject)
         lay.addWidget(self.buttons)
-        self.set_ids(editor.dropdown_ids(self.target) if editor is not None
-                     else arrangements.gallery_items(gallery_id))
+        if self.own:
+            self.set_ids(self._own_ids)
+        else:
+            self.set_ids(editor.dropdown_ids(self.target) if editor is not None
+                         else arrangements.gallery_items(gallery_id))
 
     def ids(self):
         return [self.list.item(i).data(ROLE) for i in range(self.list.count())]
@@ -282,9 +305,12 @@ class GalleryDialog(QDialog):
         ids = self.ids()
         if not ids and self.needs_items:
             return False
-        self.result_ids = None if ids == self.standard_ids else ids
+        self.result_ids = ids if self.own or ids != self.standard_ids else None
         if self.editor is None:
-            self.arrangements.set_gallery(self.gallery_id, self.result_ids)
+            if self.own:
+                self.arrangements.set_own_items(self.target[1], ids)
+            else:
+                self.arrangements.set_gallery(self.gallery_id, self.result_ids)
         self.accept()
         return True
 
@@ -302,5 +328,5 @@ def open_gallery_dialog(env, command):
     try:
         dlg.exec()
     finally:
-        dlg.deleteLater()
+        lifetime.dispose(dlg)
     return dlg

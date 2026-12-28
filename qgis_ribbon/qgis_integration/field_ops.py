@@ -13,7 +13,7 @@ from qgis.core import QgsField, QgsFields, QgsVectorDataProvider, QgsVectorLayer
 from qgis.PyQt.QtCore import QMetaType
 
 from ..core import fields as fm
-from ..core.i18n import tr
+from ..kit.i18n import tr
 
 _CAPS = (("add", "AddAttributes"), ("delete", "DeleteAttributes"), ("rename", "RenameAttributes"))
 

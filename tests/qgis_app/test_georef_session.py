@@ -9,9 +9,9 @@ from qgis.PyQt.QtCore import QEvent, QPoint, QPointF, Qt
 from qgis.PyQt.QtGui import QKeyEvent, QMouseEvent
 from qgis.PyQt.QtWidgets import QApplication
 
-from qgis_ribbon.core import georef
+from qgis_ribbon.features.georef import core as georef
 from qgis_ribbon.plugin import RibbonPlugin
-from qgis_ribbon.qgis_integration import georef_commands, georef_ops, georef_session
+from qgis_ribbon.features.georef import commands as georef_commands, ops as georef_ops, session as georef_session
 
 WIDTH, HEIGHT = 40, 30
 LEFT = Qt.MouseButton.LeftButton
@@ -118,6 +118,16 @@ def test_image_with_georeference_starts_there(fake_iface, canvas, project, tmp_p
     assert georef_ops.read_vrt_geotransform(session.vrt) == pytest.approx(gt)
     # Das Original bleibt unberührt
     assert georef_ops.image_size(path)[2] == pytest.approx(gt)
+
+
+def test_rotated_image_starts_without_black_corners(fake_iface, canvas, project, tmp_path):
+    gt = (1100.0, 1.6, 1.2, 2250.0, 1.2, -1.6)
+    path = make_image(str(tmp_path / "gedreht.tif"), gt)
+    session = georef_session.install(fake_iface).start(path)
+    try:
+        assert session.layer.renderer().alphaBand() == 2
+    finally:
+        georef_session.uninstall()
 
 
 def test_session_in_ribbon(fake_iface, settings, canvas, project, image):

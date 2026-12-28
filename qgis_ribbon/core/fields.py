@@ -8,7 +8,7 @@ Länge und Genauigkeit).
 """
 
 from dataclasses import dataclass
-from .i18n import tr
+from ..kit.i18n import tr
 
 # Schlüssel -> (Beschriftung, hat Länge, hat Genauigkeit, Standardlänge)
 TYPES = {

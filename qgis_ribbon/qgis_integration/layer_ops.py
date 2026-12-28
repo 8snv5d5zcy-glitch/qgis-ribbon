@@ -19,7 +19,7 @@ from qgis.core import (Qgis, QgsAbstractVectorLayerLabeling, QgsApplication,
                        QgsReadWriteContext, QgsRuleBasedLabeling, QgsRuleBasedRenderer, QgsSettings,
                        QgsSingleSymbolRenderer, QgsVectorLayer, QgsVectorLayerSimpleLabeling)
 from qgis.PyQt.QtXml import QDomDocument
-from ..core.i18n import tr
+from ..kit.i18n import tr
 
 # Schriftgrößen für Vergrößern/Verkleinern und die Größenauswahl (Punkt)
 FONT_SIZES = (6, 7, 8, 9, 10, 11, 12, 14, 16, 18, 20, 22, 24, 26, 28, 36, 48, 72)

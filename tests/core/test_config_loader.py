@@ -50,12 +50,38 @@ VALID = {
 }
 
 
+BACKSTAGE_PAGE = {"id": "start", "label": "Start", "kind": "start", "actions": ["speichern"]}
+
+
 def broken(mutate):
     data = copy.deepcopy(VALID)
     mutate(data)
     with pytest.raises(config_loader.ConfigError) as exc:
         config_loader.parse(data)
     return exc.value.errors
+
+
+def test_backstage_is_optional_and_parsed():
+    assert config_loader.parse(copy.deepcopy(VALID)).backstage is None
+    data = copy.deepcopy(VALID)
+    data["backstage"] = {"label": "Projekt", "pages": [BACKSTAGE_PAGE]}
+    stage = config_loader.parse(data).backstage
+    assert stage.label == "Projekt"
+    assert [p.id for p in stage.pages] == ["start"]
+    assert [c.label for c in stage.page("start").actions] == ["Speichern"]
+    with pytest.raises(KeyError):
+        stage.page("gibt_es_nicht")
+
+
+def test_backstage_actions_drop_commands_newer_than_qgis():
+    data = copy.deepcopy(VALID)
+    data["commands"]["neu"] = {"label": "Neu", "qgis_min": 40000,
+                               "source": {"type": "qgis_action", "object_name": "mActionNeu"}}
+    data["backstage"] = {"label": "Projekt", "pages": [dict(BACKSTAGE_PAGE, actions=["speichern", "neu"])]}
+    old = config_loader.parse(copy.deepcopy(data), qgis_version=34400).backstage.pages[0]
+    assert [c.label for c in old.actions] == ["Speichern"]
+    new = config_loader.parse(copy.deepcopy(data), qgis_version=40200).backstage.pages[0]
+    assert [c.label for c in new.actions] == ["Speichern", "Neu"]
 
 
 def test_parse_valid_definition():
@@ -115,6 +141,19 @@ def test_reports_all_errors_at_once():
     (lambda d: d["commands"]["felder"].update(enabled_when=["vektor"]), "Bedingung 'vektor' unbekannt"),
     (lambda d: d["commands"]["felder"].update(enabled_when="active_layer"), "enabled_when muss eine Liste sein"),
     (lambda d: d["tabs"][0].update(activate_on=["start"]), "Ereignis 'start' unbekannt"),
+    (lambda d: d.update(backstage=[]), "backstage muss ein Objekt sein"),
+    (lambda d: d.update(backstage={"pages": []}), "label fehlt"),
+    (lambda d: d.update(backstage={"label": "P", "pages": []}), "pages darf nicht leer"),
+    (lambda d: d.update(backstage={"label": "P", "extra": 1, "pages": [BACKSTAGE_PAGE]}),
+     "unbekannter Schlüssel 'extra'"),
+    (lambda d: d.update(backstage={"label": "P", "pages": [dict(BACKSTAGE_PAGE, kind="galerie")]}),
+     "kind 'galerie' unbekannt"),
+    (lambda d: d.update(backstage={"label": "P", "pages": [BACKSTAGE_PAGE, BACKSTAGE_PAGE]}),
+     "Seiten-ID 'start' doppelt"),
+    (lambda d: d.update(backstage={"label": "P", "pages": [dict(BACKSTAGE_PAGE, actions=["fehlt"])]}),
+     "'fehlt' nicht definiert"),
+    (lambda d: d.update(backstage={"label": "P", "pages": [dict(BACKSTAGE_PAGE, id="Gross")]}),
+     "id fehlt oder ungültig"),
 ])
 def test_rejects_invalid(mutate, expected):
     errors = broken(mutate)

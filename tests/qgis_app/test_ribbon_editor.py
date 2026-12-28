@@ -364,7 +364,7 @@ def test_without_plugin_saves_settings(fake_iface, settings):
     """Ribbon ohne Plugin (Tests): der Editor speichert, ein Neuaufbau findet nicht statt."""
     from qgis_ribbon.core import config_loader
     from qgis_ribbon.qgis_integration.action_resolver import ActionResolver
-    from qgis_ribbon.qgis_integration.signals import SignalHub
+    from qgis_ribbon.kit.signals import SignalHub
     from qgis_ribbon.ui.ribbon_widget import RibbonWidget
     hub = SignalHub()
     ribbon = config_loader.parse(copy.deepcopy(DEFINITION))
@@ -992,5 +992,76 @@ def test_drop_onto_dropdown_button(shipped):
         assert len(dlg.card(gi).tiles) == n_tiles and cid not in dlg.editor.dropdown_ids(target)
         dlg.undo()
         assert dlg.editor.dropdown_ids(target) == before
+    finally:
+        close(dlg)
+
+
+# -- „＋ Tab“ und „＋ Gruppe“ stehen fest ---------------------------------
+
+def inside(widget, area):
+    """Liegt ``widget`` ganz im sichtbaren Ausschnitt von ``area``?"""
+    vp = area.viewport() if hasattr(area, "viewport") else area
+    left = widget.mapTo(vp, widget.rect().topLeft()).x()
+    return left >= 0 and left + widget.width() <= vp.width()
+
+
+def click(widget):
+    QTest.mouseClick(widget, Qt.MouseButton.LeftButton)
+    settle()
+
+
+def test_add_buttons_follow_last_item(plugin):
+    dlg = open_editor(plugin.widget)
+    try:
+        dlg.resize(1200, 700)
+        settle()
+        for row, last, button in ((dlg.tab_row, dlg.tab_strip.chips[-1], dlg.add_tab_button),
+                                  (dlg.preview_row, dlg.preview.cards[-1], dlg.preview.new_card)):
+            gap = button.mapTo(row, button.rect().topLeft()).x() - last.mapTo(row, last.rect().topRight()).x()
+            assert 0 < gap <= 12
+    finally:
+        close(dlg)
+
+
+def test_add_buttons_stay_visible_with_many_items(shipped):
+    dlg = open_editor(shipped.widget)
+    try:
+        dlg.resize(700, 700)
+        settle()
+        for _ in range(6):
+            click(dlg.add_tab_button)
+            assert inside(dlg.add_tab_button, dlg.tab_row)
+        assert dlg.tab_area.horizontalScrollBar().maximum() > 0
+        chip = dlg.widgets[("tab", dlg.current_tab)]
+        assert inside(chip, dlg.tab_area)
+        assert QApplication.focusWidget() is dlg._label_edit and dlg._label_edit.selectedText() == "Neuer Tab"
+        for _ in range(6):
+            click(dlg.preview.new_card)
+            assert inside(dlg.preview.new_card, dlg.preview_row)
+        assert dlg.preview_area.horizontalScrollBar().maximum() > 0
+        assert inside(dlg.selected_widget(), dlg.preview_area)
+        assert QApplication.focusWidget() is dlg._label_edit and dlg._label_edit.selectedText() == "Neue Gruppe"
+        # zurückgerollt: die Knöpfe bleiben stehen
+        where = dlg.add_tab_button.pos(), dlg.preview.new_card.pos()
+        dlg.tab_area.horizontalScrollBar().setValue(0)
+        dlg.preview_area.horizontalScrollBar().setValue(0)
+        settle()
+        assert (dlg.add_tab_button.pos(), dlg.preview.new_card.pos()) == where
+    finally:
+        close(dlg)
+
+
+def test_drop_behind_add_button_moves_tab_to_end(plugin):
+    dlg = open_editor(plugin.widget)
+    try:
+        dlg.resize(1200, 700)
+        settle()
+        dlg.begin_drag(("tab", "karte"))
+        pos = QPoint(dlg.tab_row.width() - 10, 10)
+        assert drag_over(dlg.tab_row, pos) and dlg.tab_strip.drop_gap == 2
+        assert drop(dlg.tab_row, pos)
+        dlg.end_drag()
+        settle()
+        assert [c.title for c in dlg.tab_strip.chips] == ["Projekt", "Karte"]
     finally:
         close(dlg)

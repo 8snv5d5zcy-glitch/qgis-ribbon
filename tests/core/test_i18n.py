@@ -12,7 +12,8 @@ import pytest
 ROOT = os.path.join(os.path.dirname(__file__), "..", "..")
 sys.path.insert(0, ROOT)
 
-from qgis_ribbon.core import config_loader, i18n  # noqa: E402
+from qgis_ribbon.core import config_loader
+from qgis_ribbon.kit import i18n  # noqa
 
 PLUGIN = os.path.join(ROOT, "qgis_ribbon")
 CATALOG_DIR = os.path.join(PLUGIN, "i18n")
@@ -123,7 +124,7 @@ def test_every_code_text_is_translated():
 
 def test_no_unused_code_entries():
     used = {text for _f, _l, text, in_tr in _literals() if in_tr}
-    used.add("Arrangement “%s” loaded")  # Beispiel im Docstring von core/i18n.py
+    used.add("Arrangement “%s” loaded")  # Beispiel im Docstring von kit/i18n.py
     theme = os.path.join(PLUGIN, "config", "themes")
     for name in os.listdir(theme):
         with io.open(os.path.join(theme, name), encoding="utf-8") as fh:

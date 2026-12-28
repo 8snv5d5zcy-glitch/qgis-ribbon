@@ -164,20 +164,23 @@ def test_radios_without_own_style_restore_application_style(qgis_app):
 
 def test_radios_step_aside_while_a_project_is_read(qgis_app):
     """Projekt laden: vom ersten layerLoaded bis readProject ohne den Python-Stil, danach wieder mit."""
-    from qgis_ribbon.qgis_integration.signals import SignalHub
+    from qgis_ribbon.kit.signals import SignalHub
     view, hub = QTreeView(), SignalHub()
     project = QgsProject.instance()
     radios = LayerTreeRadios(view, lambda _i: False, hub)
     radios.install()
     radios.watch_project(project)
     try:
+        kept = radios.style
         project.layerLoaded.emit(0, 2)
         assert not isinstance(own_style(view), ExclusiveRadioStyle) and radios.suspended
+        settle()                             # Ereignisschleife läuft während des Ladens weiter
+        assert radios.style is kept          # Bugliste Nr. 8: eigener Stil nicht freigegeben
         project.layerLoaded.emit(2, 2)       # nach dem letzten Layer baut QGIS noch die Layerliste auf
         assert radios.suspended
         from qgis.PyQt.QtXml import QDomDocument
         project.readProject.emit(QDomDocument())
-        assert isinstance(own_style(view), ExclusiveRadioStyle) and not radios.suspended
+        assert own_style(view) is kept and not radios.suspended
         # Lesen abgebrochen: spätestens mit dem nächsten Projekt
         project.layerLoaded.emit(0, 3)
         project.cleared.emit()
@@ -333,7 +336,7 @@ def test_dividers_are_whole_device_pixels(ratio):
 
 
 def test_group_divider_token_is_stronger_than_plain_dividers():
-    from qgis_ribbon.core import theme_tokens
+    from qgis_ribbon.kit import theme_tokens
     themes = theme_tokens.load()
     for mode in theme_tokens.MODES:
         t = themes.tokens(mode)

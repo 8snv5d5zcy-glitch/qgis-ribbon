@@ -33,30 +33,35 @@ ganz QGIS“. Ein Wechsel stellt nur das Stylesheet um; nichts wird neu gebaut.
 Anpassungen speichert ``UserSettings`` (Schnellzugriff, minimiert, Anordnung, Design).
 """
 
+import sys
 import time
 
 from qgis.PyQt.QtCore import (QAbstractAnimation, QEasingCurve, QEvent, QPoint, QRectF, QSize, Qt,
                               QTimer, QVariantAnimation, pyqtSignal)
 from qgis.PyQt.QtGui import QColor, QFont, QFontMetrics, QKeySequence, QPainter, QPen
-from qgis.PyQt.QtWidgets import (QActionGroup, QFrame, QHBoxLayout, QMenu, QShortcut,
+from qgis.PyQt.QtWidgets import (QFrame, QHBoxLayout, QMenu, QShortcut,
                                  QStackedWidget, QTabBar, QToolBar, QToolButton, QVBoxLayout,
                                  QWidget)
 
+from ..core import extensions as ext
 from ..core import customization as cz
-from ..core import quick_access, theme_tokens
-from ..qgis_integration import log, menu_bar
+from ..core import labels
+from ..core import quick_access
+from ..core import search as search_core
+from ..kit import lifetime, log
+from ..qgis_integration import menu_bar
 from ..qgis_integration.arrangements import Arrangements
 from ..qgis_integration.user_settings import MemoryStore, UserSettings
-from . import guide, icons, keys, theme
+from ..kit import activation_guard, theme
+from . import guide, icons, keys
 from .controls.buttons import BuildContext
 from .quick_access import QuickAccessBar
-from .qt_compat import APP_FILTER, event_pos
+from .qt_compat import event_pos
 from . import search_box
 from .search_box import SearchBox
 from .tab_page import TabPage
-from ..core.i18n import tr
+from ..kit.i18n import tr
 
-TEXT_DESIGN = tr("Appearance")
 TEXT_ICONS = tr("Own Icons")
 TEXT_ANIMATIONS = tr("Animations")
 TEXT_WHOLE = tr("Kontur for All of QGIS")
@@ -65,9 +70,9 @@ TEXT_MINIMIZE = tr("Minimize the Ribbon")
 TEXT_PIN = tr("Pin the Ribbon")
 TEXT_ADD = tr("Add to Quick Access Toolbar")
 TEXT_REMOVE = tr("Remove from Quick Access Toolbar")
-TEXT_KEYTIPS = tr("Customize KeyTips …")
 TEXT_CUSTOMIZE = tr("Customize Ribbon …")
 TEXT_GALLERY = tr("Customize Gallery “%s” …")
+TEXT_OWN = tr("Customize Dropdown “%s” …")
 TEXT_CLASSIC = tr("Classic QGIS Interface")
 TEXT_HIDE_MENUBAR = tr("Hide QGIS Menu Bar")
 TEXT_DESIGNER = tr("Ribbon in Layout Window")
@@ -112,6 +117,7 @@ class RibbonTabBar(QTabBar):
         self._progress = 1.0
         self._last = -1
         self._revealing = False
+        self._wheel = 0     # gesammelte Raddrehung (Touchpad)
         self.setDrawBase(False)
         self.setExpanding(False)
         self.setDocumentMode(True)
@@ -374,6 +380,43 @@ class RibbonTabBar(QTabBar):
         self.update()
 
     # Hover
+    # Mausrad
+    WHEEL_STEP = 120    # eine Raste; kleinere Schritte (Touchpad) werden gesammelt
+
+    def next_tab(self, index, step):
+        """Nächster sichtbarer und wählbarer Tab ab ``index`` in Richtung ``step`` (±1), sonst None."""
+        i = index + step
+        while 0 <= i < self.count():
+            if i != self.end and self.isTabVisible(i) and self.isTabEnabled(i):
+                return i
+            i += step
+        return None
+
+    def wheelEvent(self, event):  # noqa: N802 (Qt)
+        """Mausrad blättert nur durch sichtbare Tabs.
+
+        ``QTabBar`` unter Qt 5.15 prüft beim Rad nur „aktiv“, nicht „sichtbar“: hinter dem letzten
+        sichtbaren Tab ging es in die ausgeblendeten Kontext-Tabs weiter. macOS bleibt bei Qt.
+        """
+        if sys.platform == "darwin":
+            QTabBar.wheelEvent(self, event)
+            return
+        d = event.angleDelta()
+        delta = d.y() if abs(d.y()) >= abs(d.x()) else d.x()
+        if not delta:
+            event.ignore()
+            return
+        event.accept()
+        if (delta > 0) != (self._wheel > 0):
+            self._wheel = 0
+        self._wheel += delta
+        if abs(self._wheel) < self.WHEEL_STEP:
+            return
+        self._wheel = 0
+        target = self.next_tab(self.currentIndex(), -1 if delta > 0 else 1)
+        if target is not None:
+            self.setCurrentIndex(target)
+
     def mouseMoveEvent(self, event):  # noqa: N802 (Qt)
         i = self.tabAt(event_pos(event))
         if i != self._hover:
@@ -538,9 +581,18 @@ class RibbonWidget(QWidget):
     classicRequested = pyqtSignal()
     menuBarToggled = pyqtSignal(bool)
     designerToggled = pyqtSignal(bool)
+    projectViewToggled = pyqtSignal(bool)   # Einstellung „Reiter Project zeigen“
+    keytipsToggled = pyqtSignal(bool)       # Einstellung „KeyTips mit Alt“ (alle Fenster)
+    shortcutsChanged = pyqtSignal()         # Tastenkürzel in den Einstellungen geändert (Tooltips neu)
+    labelsChanged = pyqtSignal()   # Einstellung „Beschriftung“ geändert: alle Fenster neu aufbauen
+    tableNavChanged = pyqtSignal()
+    mapTabsToggled = pyqtSignal(bool)
+    layoutTabsToggled = pyqtSignal(bool)
+    mapTabsFilterChanged = pyqtSignal()
+    projectRequested = pyqtSignal()   # Schalter „Project“ vor den Reitern
 
     def __init__(self, ribbon, resolver, hub, parent=None, logic=None, user=None, arrangements=None,
-                 theme_manager=None):
+                 theme_manager=None, backstage=None):
         QWidget.__init__(self, parent)
         self.setObjectName("QgisRibbonWidget")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
@@ -553,13 +605,18 @@ class RibbonWidget(QWidget):
         self.whole_available = False   # „Kontur für ganz QGIS“ (nur mit Plugin)
         self.menubar_available = False  # QGIS-Menüleiste ausblenden (nur mit Plugin)
         self.menubar_hidden = False
+        self.project_view_available = False  # Einstellung „Reiter Project“ (nur mit Plugin und Projektansicht)
         self.designer_available = False  # Schalter „Ribbon im Layout-Fenster“ (nur mit Plugin)
+        self.table_nav_available = False  # Einstellungen der Tabellennavigation (nur mit Plugin)
+        self.map_tabs_available = False  # Schalter „Kartenreiter“ (nur mit Plugin)
+        self.layout_tabs_available = False  # Schalter „Layouts als Reiter“ (nur mit Plugin)
         self.themes.changed.connect(self.apply_theme)
         self.setStyleSheet(theme.ribbon_qss(theme.current()))
         # Ohne Plugin: Anordnung auf Grundlage des gezeigten Ribbons (gespeichert, nicht neu aufgebaut)
         self.arrangements = arrangements if arrangements is not None else Arrangements(ribbon, self.user, self)
         self.classic_available = arrangements is not None
         self.ctx = BuildContext(resolver, hub, logic)
+        self.ctx.label_mode = self.user.label_mode()
         self.ctx.trigger_hooks.append(self._after_trigger)
         self.build_times = {}  # Tab-ID -> ms (Messpunkt)
         self.last_apply_ms = None  # Messpunkt: Übernahme eines neuen Kontexts
@@ -579,12 +636,18 @@ class RibbonWidget(QWidget):
         self.quick.removeRequested.connect(self.remove_from_quick_access)
         self.quick.resetRequested.connect(self.reset_quick_access)
         self.quick.minimizeToggled.connect(self.toggle_minimized)
-        self.quick.keytipsRequested.connect(self.open_keytip_dialog)
-        self.quick.extend_menu = self.add_customize_actions
+        self.quick.extend_menu = self.add_settings_action
+        # Schalter „Project“ ganz links vor den Reitern (nur mit Projektansicht, also mit Plugin)
+        self.project_switch = None
+        if backstage is not None:
+            from .backstage_page import ProjectSwitch
+            self.project_switch = ProjectSwitch(backstage.label, self.header)
+            self.project_switch.clicked.connect(self.projectRequested.emit)
         self.tabbar = RibbonTabBar(ribbon, self.header)
         self.tabbar.setObjectName("ribbon_tabbar")
         self.search = SearchBox(ribbon, self.ctx, self.run_entry, self.can_run_entry, self.header,
-                                functions=self.function_menu)
+                                functions=self.function_menu, recent=self.user.recent)
+        self.search.used.connect(self.remember)
         # Bei wenig Platz: Suchfeld schmaler, dann nur eine Lupe (fit_search)
         self.search_button = QToolButton(self.header)
         self.search_button.setObjectName("ribbon_search_button")
@@ -630,6 +693,9 @@ class RibbonWidget(QWidget):
         head.addSpacing(4)
         head.addWidget(sep, 0, Qt.AlignmentFlag.AlignVCenter)
         head.addSpacing(6)
+        if self.project_switch is not None:
+            head.addWidget(self.project_switch, 0, Qt.AlignmentFlag.AlignBottom)
+            head.addSpacing(6)
         # Die Tableiste bekommt den freien Platz (Tabs bleiben links, setExpanding(False)).
         # Mit einem Platzhalter daneben fiel sie auf ihre Mindestbreite zurück, sobald
         # Kontext-Tabs dazukamen, und zeigte Scrollpfeile trotz freiem Platz.
@@ -674,6 +740,12 @@ class RibbonWidget(QWidget):
         self._update_pin()
         if self.user.minimized():
             self.set_minimized(True, save=False)
+        activation_guard.watch_buttons(self)
+
+    def set_project_open(self, on):
+        """Schalter „Project“ gedrückt zeigen, solange die Projektansicht offen ist."""
+        if self.project_switch is not None:
+            self.project_switch.setChecked(bool(on))
 
     # Design
     def apply_theme(self):
@@ -687,44 +759,6 @@ class RibbonWidget(QWidget):
         self._update_pin()
         for w in [self] + self.findChildren(QWidget):
             w.update()
-
-    def add_design_menu(self, menu):
-        """Untermenü „Darstellung“: Modus, Akzent, eigene Icons, Animationen, Gesamtbild."""
-        sub = menu.addMenu(TEXT_DESIGN)
-        sub.setObjectName("ribbon_design_menu")
-        s = self.themes.settings()
-        modes = QActionGroup(sub)
-        for key in theme_tokens.MODE_SETTINGS:
-            act = sub.addAction(theme_tokens.MODE_LABELS[key])
-            act.setCheckable(True)
-            act.setChecked(s["mode"] == key)
-            act.setActionGroup(modes)
-            act.triggered.connect(lambda _c=False, k=key: self.themes.set("mode", k))
-        sub.addSeparator()
-        accents = QActionGroup(sub)
-        current = theme.themes().valid_accent(s["accent"] or None)
-        for key in theme.themes().accent_ids():
-            act = sub.addAction(tr("Accent ") + theme.themes().accent_label(key))
-            act.setCheckable(True)
-            act.setChecked(current == key)
-            act.setActionGroup(accents)
-            act.triggered.connect(lambda _c=False, k=key: self.themes.set("accent", k))
-        if self.themes.high_contrast:
-            for act in sub.actions():
-                act.setEnabled(False)
-        sub.addSeparator()
-        for key, text in (("icons", TEXT_ICONS), ("animations", TEXT_ANIMATIONS)):
-            act = sub.addAction(text)
-            act.setCheckable(True)
-            act.setChecked(bool(s[key]))
-            act.triggered.connect(lambda on, k=key: self.themes.set(k, bool(on)))
-        if self.whole_available:
-            act = sub.addAction(TEXT_WHOLE)
-            act.setCheckable(True)
-            act.setChecked(bool(s["whole"]))
-            act.setToolTip(tr("Docks, layer tree, menu bar and status bar in the same style as the ribbon"))
-            act.triggered.connect(lambda on: self.themes.set("whole", bool(on)))
-        return sub
 
     def collapsed_groups(self, tab_id):
         """Eingeklappte Gruppen eines (gebauten) Tabs."""
@@ -870,8 +904,9 @@ class RibbonWidget(QWidget):
         old = self.stack.widget(index)
         self.stack.insertWidget(index, page)
         self.stack.removeWidget(old)
-        old.deleteLater()
+        lifetime.dispose(old)
         self._pages[tab.id] = page
+        activation_guard.watch_buttons(page)
         ms = (time.perf_counter() - start) * 1000.0
         self.build_times[tab.id] = ms
         log.info_later(tr("Tab “%s” built in %.1f ms") % (tab.label, ms))
@@ -915,7 +950,7 @@ class RibbonWidget(QWidget):
                 self.stack.setParent(self.surface)
                 self.surface.layout().addWidget(self.stack)
                 self.surface.show()
-                popup.deleteLater()
+                lifetime.dispose(popup)
             self.stack.show()
             self._update_pin()
             self.updateGeometry()
@@ -957,9 +992,18 @@ class RibbonWidget(QWidget):
         if self.popup is not None:
             self.popup.hide()
 
-    def _after_trigger(self):
+    def _after_trigger(self, command=None):
+        if command is not None:
+            self.remember(command.id)
         if self.minimized:
             self.hide_popup()
+
+    def remember(self, key):
+        """Befehl oder Aktion vorn in „Zuletzt verwendet“ (Suche bei leerem Feld)."""
+        recent = self.user.recent()
+        new = search_core.remember(recent, key)
+        if new != recent:
+            self.user.set_recent(new)
 
     # Schnellzugriffsleiste
     def load_quick_access(self):
@@ -1017,49 +1061,63 @@ class RibbonWidget(QWidget):
             act = menu.addAction(TEXT_GALLERY % gallery.label, lambda: self.open_gallery_dialog(gallery.id))
             act.setObjectName("ribbon_customize_gallery")
             menu.addSeparator()
-        if APP_FILTER:   # sonst keine KeyTips (macOS mit QGIS 3)
-            menu.addAction(TEXT_KEYTIPS, self.open_keytip_dialog)
-        menu.addAction(TEXT_PIN if self.minimized else TEXT_MINIMIZE, self.toggle_minimized)
-        menu.addSeparator()
+        own = self.own_at(widget)
+        if own is not None:
+            act = menu.addAction(TEXT_OWN % own[1], lambda: self.open_own_dialog(own[0]))
+            act.setObjectName("ribbon_customize_own")
+            menu.addSeparator()
         self.add_customize_actions(menu)
         return menu
 
+    def own_at(self, widget):
+        """(ID, Beschriftung) des eigenen Menüs bzw. der eigenen Galerie unter dem Widget oder None."""
+        while widget is not None and widget is not self:
+            own_id = widget.property("ribbon_own")
+            if own_id:
+                found = cz.find_own(self.arrangements.current(), own_id)
+                if found is None:
+                    return None
+                return own_id, cz.own_label(self.arrangements.base, found[1].own)
+            widget = widget.parentWidget()
+        return None
+
+    def open_own_dialog(self, own_id):
+        from .customize_dialog import GalleryDialog
+        self.hide_popup()
+        dlg = GalleryDialog(self.arrangements, None, self.window(), target=("own", own_id))
+        dlg.exec()
+        lifetime.dispose(dlg)
+
     def add_customize_actions(self, menu):
-        """Anpassen, Anordnungen und klassische Oberfläche (Kontextmenü und Menü ▾)."""
+        """Minimieren, Anpassen, Anordnungen, Einstellungen, Anleitung (Kontextmenü und Suche)."""
         from . import arrangement_menu
+        menu.addAction(TEXT_PIN if self.minimized else TEXT_MINIMIZE, self.toggle_minimized)
         menu.addAction(TEXT_CUSTOMIZE, self.open_customize_dialog)
         arrangement_menu.add_submenu(menu, self)
-        self.add_design_menu(menu)
-        if self.designer_available:
-            act = menu.addAction(TEXT_DESIGNER)
-            act.setObjectName("ribbon_designer_ribbon")
-            act.setCheckable(True)
-            act.setChecked(self.user.designer_ribbon())
-            act.setToolTip(tr("Use the ribbon instead of the toolbars in print layout windows."))
-            act.triggered.connect(lambda on: self.designerToggled.emit(bool(on)))
-        if self.menubar_available:
-            act = menu.addAction(TEXT_HIDE_MENUBAR)
-            act.setObjectName("ribbon_hide_menubar")
-            act.setCheckable(True)
-            act.setChecked(self.menubar_hidden)
-            act.setToolTip(tr("More room for the map. The QGIS menus stay available via the button "
-                              "at the left of the Quick Access Toolbar and Alt+letter."))
-            act.triggered.connect(lambda on: self.request_menubar_hidden(bool(on)))
-        if self.classic_available:
-            act = menu.addAction(TEXT_CLASSIC, self.request_classic)
-            act.setToolTip(tr("Hide the ribbon and show the QGIS toolbars. Back via View › Ribbon Interface."))
         menu.addSeparator()
+        self.add_settings_action(menu)
         act = menu.addAction(icons.ui_icon("hilfe"), guide.MENU_TEXT, lambda: self.open_help("index"))
         act.setToolTip(guide.TIP)
 
+    def add_settings_action(self, menu):
+        """„Einstellungen …“ (Kontextmenü, Suche und Menü ▾ des Schnellzugriffs)."""
+        from . import settings_dialog
+        act = menu.addAction(settings_dialog.TEXT_OPEN, self.open_settings)
+        act.setObjectName("ribbon_settings")
+        return act
+
     def function_menu(self):
-        """Funktionen des Ribbons als Menü für die Suche (Ort „Ribbon“); die Suche liest es bei jedem Fokus neu."""
+        """Funktionen des Ribbons als Menü für die Suche (Ort „Ribbon“); die Suche liest es bei jedem Fokus neu.
+        Wie das Kontextmenü, dazu die Seiten der Einstellungen einzeln (Suche nach „Tastatur“ usw.)."""
+        from . import settings_dialog
         menu = QMenu(self)
         menu.setObjectName("ribbon_functions")
-        if APP_FILTER:
-            menu.addAction(TEXT_KEYTIPS, self.open_keytip_dialog)
-        menu.addAction(TEXT_PIN if self.minimized else TEXT_MINIMIZE, self.toggle_minimized)
         self.add_customize_actions(menu)
+        sub = menu.addMenu(settings_dialog.TITLE)
+        sub.setObjectName("ribbon_settings_pages_menu")
+        for spec, available in settings_dialog.available_pages(self):
+            act = sub.addAction(spec.title, lambda p=spec.id: self.open_settings(p))
+            act.setEnabled(available)
         return menu
 
     def request_classic(self):
@@ -1076,37 +1134,69 @@ class RibbonWidget(QWidget):
         self.set_menubar_hidden(on)
         self.menuBarToggled.emit(bool(on))
 
+    # Beschriftung der Befehle (Ribbon- oder QGIS-Namen)
+    def set_label_mode(self, mode):
+        """Einstellung „Beschriftung“ speichern; der Host baut daraufhin alle Fenster neu auf."""
+        if labels.normalize(mode) == self.user.label_mode():
+            return
+        self.user.set_label_mode(mode)
+        self.labelsChanged.emit()
+
+    def command_names(self, cmd):
+        """(Name nach der Einstellung „Beschriftung“, QGIS-Name oder None) eines Befehls."""
+        if ext.is_toolbox(cmd.id) or not labels.has_qgis_name(cmd):   # Werkzeuge heißen wie in QGIS
+            return cmd.label, None
+        qgis_text = self.ctx.resolver.resolve(cmd).qgis_text
+        return labels.shown(cmd.label, qgis_text, cmd.qgis_short, self.ctx.label_mode), qgis_text
+
+    def long_labels(self, mode):
+        """IDs der Befehle, die im Modus ``mode`` breiter beschriftet wären als jede Ribbon-Beschriftung."""
+        from qgis.PyQt.QtWidgets import QToolButton
+        from .controls import buttons
+        probe = QToolButton(self)
+        probe.hide()
+        try:
+            buttons.set_size(probe, "large")
+            probe.ensurePolished()
+            return labels.long_ids(self.ribbon, lambda cmd: self.ctx.resolver.resolve(cmd).qgis_text,
+                                   lambda size, text: buttons.button_width(probe, size, text), mode)
+        finally:
+            lifetime.dispose(probe)
+
     def show_context_menu(self, global_pos, widget):
         menu = self.context_menu(widget)
         menu.exec(global_pos)
-        menu.deleteLater()
+        lifetime.dispose(menu)
 
     # Anleitung
     def open_help(self, topic):
         self.hide_popup()
         return guide.show_help(topic, self.window())
 
-    # Kürzel
-    def keytip_dialog(self):
-        from .keytip_dialog import KeyTipDialog
-        return KeyTipDialog(self)
+    # Einstellungen
+    def settings_dialog(self, page=None):
+        from .settings_dialog import SettingsDialog
+        return SettingsDialog(self, page)
 
-    def open_keytip_dialog(self):
+    def open_settings(self, page=None):
         self.hide_popup()
-        dlg = self.keytip_dialog()
+        dlg = self.settings_dialog(page)
         dlg.exec()
-        dlg.deleteLater()
+        classic = dlg.classic_requested and dlg.result() == dlg.DialogCode.Accepted
+        lifetime.dispose(dlg)
+        if classic:
+            self.request_classic()
 
     # Anpassen (grafischer Editor)
     def customize_dialog(self):
         from .ribbon_editor import RibbonEditor
-        return RibbonEditor(self.arrangements, self.window())
+        return RibbonEditor(self.arrangements, self.window(), namer=self.command_names)
 
     def open_customize_dialog(self):
         self.hide_popup()
         dlg = self.customize_dialog()
         dlg.exec()
-        dlg.deleteLater()
+        lifetime.dispose(dlg)
 
     def gallery_dialog(self, gallery_id):
         from .customize_dialog import GalleryDialog
@@ -1116,7 +1206,7 @@ class RibbonWidget(QWidget):
         self.hide_popup()
         dlg = self.gallery_dialog(gallery_id)
         dlg.exec()
-        dlg.deleteLater()
+        lifetime.dispose(dlg)
 
     # Befehlssuche
     def _navigates(self, command):
@@ -1148,7 +1238,7 @@ class RibbonWidget(QWidget):
             return True
         if not self._navigates(cmd):
             self.ctx.resolver.trigger(cmd)
-            self.ctx.after_trigger()
+            self.ctx.after_trigger(cmd)
             return True
         if tab_id is None or not self.is_tab_visible(tab_id):
             return False

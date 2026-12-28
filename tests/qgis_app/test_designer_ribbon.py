@@ -208,6 +208,12 @@ class Host(object):
     def switch_toggled(self, on):
         self.calls.append(("switch", on))
 
+    def labels_changed(self):
+        self.calls.append(("labels",))
+
+    def keytips_toggled(self, on):
+        self.calls.append(("keytips", on))
+
     def theme_changed(self):
         self.calls.append(("theme",))
 
@@ -528,13 +534,19 @@ def test_menu_offers_the_switch_and_the_editor(ribbons, designer):
     widget = ribbons.ribbons[designer.window()].widget
     menu = widget.context_menu(widget)
     texts = [a.text() for a in menu.actions()]
-    assert bool([t for t in texts if "KeyTips" in t or "Kürzel" in t]) == APP_FILTER   # macOS mit QGIS 3: ohne
-    assert [t for t in texts if "Customize the Ribbon" in t or "Ribbon anpassen" in t]
-    switch = [a for a in menu.actions() if a.objectName() == "ribbon_designer_ribbon"]
-    assert switch and switch[0].isChecked()
-    switch[0].trigger()
-    assert ("switch", False) in ribbons.host.calls
+    assert [t for t in texts if "Customize Ribbon" in t or "Ribbon anpassen" in t]
+    assert menu.findChild(QAction, "ribbon_settings") is not None
     menu.deleteLater()
+    # Derselbe Einstellungsdialog; Seiten ohne Bezug ausgegraut
+    dlg = widget.settings_dialog()
+    assert dlg.is_available("keyboard") == APP_FILTER                # macOS mit QGIS 3: ohne KeyTips
+    assert not dlg.is_available("map_tabs") and not dlg.is_available("table")
+    switch = dlg.page("general").designer
+    assert switch.isEnabled() and switch.isChecked()
+    switch.setChecked(False)
+    dlg.accept()
+    assert ("switch", False) in ribbons.host.calls
+    dlg.deleteLater()
 
 
 def test_settings_are_separate_from_the_main_window(settings):
@@ -1108,3 +1120,26 @@ def test_main_window_command_raises_the_window(designer_iface, main_window):
     layout_ops.show_main_window(designer_iface)
     QgsApplication.processEvents()
     assert not main_window.isMinimized()
+
+
+def test_label_setting_rebuilds_main_and_layout_windows(plugin, designer_iface, designer):
+    from qgis_ribbon.ui.controls.buttons import ProxyAction
+    _open(designer_iface, designer)
+    old = plugin.designers.ribbons[designer.window()]
+    proxy = next(a for a in old.widget.findChildren(ProxyAction) if a.command.source.type == "designer_action"
+                 and designer.window().findChild(QAction, a.command.source.get("object_name")) is not None)
+    cid = proxy.command.id
+    source = designer.window().findChild(QAction, proxy.command.source.get("object_name"))
+    source.setText("Name aus QGIS")
+    try:
+        old.widget.set_label_mode("qgis")      # im Layout-Fenster gewählt: alle Fenster
+        settle()
+        settle()
+        new = plugin.designers.ribbons[designer.window()]
+        assert new is not old and new.widget.ctx.label_mode == "qgis"
+        assert plugin.widget.ctx.label_mode == "qgis" and plugin.user.label_mode() == "qgis"
+        texts = [a.text() for a in new.widget.findChildren(ProxyAction) if a.command.id == cid]
+        assert texts and set(texts) == {"Name aus QGIS"}
+    finally:
+        plugin.widget.set_label_mode("ribbon")
+        settle()

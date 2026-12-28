@@ -18,7 +18,8 @@ from qgis.PyQt.QtWidgets import (QApplication, QSizePolicy, QStyle, QStyleFactor
 from qgis_ribbon.plugin import RibbonPlugin
 from qgis_ribbon.qgis_integration.map_tools import SelectByLineTool
 from qgis_ribbon.qgis_integration.user_settings import UserSettings
-from qgis_ribbon.ui import arrangement_menu, field_dialogs, ribbon_editor, theme
+from qgis_ribbon.ui import arrangement_menu, field_dialogs, ribbon_editor
+from qgis_ribbon.kit import theme
 from qgis_ribbon.ui.editor_widgets import GroupCard, ItemTile, QuickStrip, TabChip, TabStrip
 from qgis_ribbon.ui.layer_tree_style import ExclusiveRadioStyle
 from qgis_ribbon.ui.ribbon_editor import MIME_TYPE

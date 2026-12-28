@@ -20,7 +20,7 @@ normalisiert.
 """
 
 import re
-from .i18n import tr
+from ..kit.i18n import tr
 
 _SPLIT = re.compile(r"[^0-9a-z]+")
 
@@ -55,6 +55,19 @@ class Entry(object):
         # ein fold über alle übrigen Texte: gleiches Ergebnis, beim Aufbau deutlich schneller
         rest = fold(" ".join(t for t in (path, description, keywords) if t))
         self._all = "%s %s" % (self._label, rest) if rest else self._label
+
+    def relabel(self, label, other=""):
+        """Anderen Namen zeigen (Einstellung „Beschriftung“); ``other`` bleibt als Stichwort auffindbar."""
+        if label == self.label:
+            self.add_keywords(other)
+            return
+        old = self._label
+        self.label = label
+        self._label = fold(label)
+        self._words = self._label.split()
+        rest = self._all[len(old):].strip()
+        self._all = "%s %s" % (self._label, rest) if rest else self._label
+        self.add_keywords(other)
 
     def add_keywords(self, keywords):
         """Stichwörter nachtragen (z. B. eines Werkzeugs, das als Ribbon-Befehl im Index steht)."""
@@ -96,6 +109,40 @@ class SearchIndex(object):
 
 
 PATH_SEP = " › "  # ›
+
+# Zuletzt verwendet: so viele Befehle merkt sich die Suche
+RECENT_LIMIT = 8
+ACTION_MARK = "~"   # Schlüssel einer QGIS-Aktion oder Ribbon-Funktion (kein Befehl): ~Ort › Beschriftung
+
+
+def entry_key(entry):
+    """Schlüssel eines Eintrags für „Zuletzt verwendet“: Befehls-ID, sonst Ort und Beschriftung der Aktion."""
+    if entry.ribbon:
+        return entry.ref[0].id
+    return ACTION_MARK + PATH_SEP.join(t for t in (entry.path, entry.label) if t)
+
+
+def remember(recent, key, limit=RECENT_LIMIT):
+    """``key`` vorn in die Liste; ohne Doppelte, höchstens ``limit`` Einträge."""
+    if not key:
+        return list(recent)[:limit]
+    return ([key] + [k for k in recent if k != key])[:limit]
+
+
+def recent_entries(recent, entries, skip=lambda _entry: False):
+    """Einträge zu den gemerkten Schlüsseln in deren Reihenfolge.
+
+    Je Schlüssel der erste passende Eintrag (Befehle mit Ort im Ribbon stehen im Index vorn).
+    Schlüssel ohne Eintrag (Befehl gelöscht, Plugin entladen, Aktion weg) und Einträge,
+    für die ``skip`` gilt (verwaiste Plugin-Befehle), fallen still weg.
+    """
+    wanted = set(recent)
+    found = {}
+    for e in entries:
+        k = entry_key(e)
+        if k in wanted and k not in found and not skip(e):
+            found[k] = e
+    return [found[k] for k in recent if k in found]
 
 
 def ribbon_entries(ribbon):

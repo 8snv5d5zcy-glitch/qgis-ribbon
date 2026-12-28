@@ -13,7 +13,7 @@ import sys
 
 from qgis.PyQt.QtCore import Qt
 
-from ..core.i18n import tr
+from ..kit.i18n import tr
 
 MAC = sys.platform == "darwin"
 

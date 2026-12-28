@@ -31,7 +31,7 @@ from qgis.core import QgsSettings
 from qgis.PyQt.QtCore import QEvent, QObject, Qt
 from qgis.PyQt.QtWidgets import QToolBar, QWidgetAction
 
-from .signals import alive
+from ..kit.signals import alive
 
 SETTINGS_KEY = "qgis_ribbon/ausgeblendete_toolbars"
 STATE_KEY = "UI/state"   # Fensterzustand, den QGIS beim Start wiederherstellt

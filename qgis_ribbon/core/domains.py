@@ -13,7 +13,7 @@ Dialogs, bis gespeichert wird, und prüft sie vorher vollständig.
 
 import copy
 from dataclasses import dataclass, field
-from .i18n import tr
+from ..kit.i18n import tr
 
 KINDS = ("coded", "range", "glob")
 EDITABLE_KINDS = ("coded", "range")

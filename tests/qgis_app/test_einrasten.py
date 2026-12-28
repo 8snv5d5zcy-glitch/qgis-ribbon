@@ -11,7 +11,7 @@ from qgis_ribbon.qgis_integration import builtin_commands, snapping_ops
 from qgis_ribbon.qgis_integration.action_resolver import ActionResolver
 from qgis_ribbon.qgis_integration.custom_commands import CommandEnv
 from qgis_ribbon.qgis_integration.layer_watch import LayerWatch
-from qgis_ribbon.qgis_integration.signals import SignalHub
+from qgis_ribbon.kit.signals import SignalHub
 from qgis_ribbon.ui.controls import custom as custom_controls
 
 
@@ -289,3 +289,59 @@ def test_teardown_leaves_no_connections(fake_iface, settings, snapping):
         custom_controls.unregister_all()
         w.deleteLater()
         settle()
+
+
+def test_type_menu_icon_follows_checked_type(fake_iface, settings, snapping):
+    """Dropdown „Einrasttyp“ (``icon_state: checked``): Icon des ersten angehakten Typs, auch bei Änderung in QGIS."""
+    from qgis_ribbon.ui.ribbon_widget import RibbonWidget
+    from qgis_ribbon.ui.controls.buttons import ProxyAction
+    definition = copy.deepcopy(DEFINITION)
+    definition["commands"]["stuetzpunkt"]["icon"] = "/mIconSnappingVertex.svg"
+    definition["commands"]["segment"]["icon"] = "/mIconSnappingSegment.svg"
+    definition["tabs"][0]["groups"][0]["items"] = [
+        {"menu": "Einrasttyp", "icon_state": "checked", "items": ["stuetzpunkt", "segment"], "size": "medium"}]
+    builtin_commands.register_all()
+    custom_controls.register_all()
+    hub = SignalHub()
+    watch = LayerWatch(fake_iface, hub)
+    watch.start()
+    env = CommandEnv(fake_iface, watch, settings, hub)
+    resolver = ActionResolver(fake_iface, env)
+    w = RibbonWidget(config_loader.parse(definition), resolver, hub)
+    try:
+        w.resize(1600, 140)
+        w.show()
+        settle()
+        btn = next(b for b in w.findChildren(QToolButton) if b.menu() is not None
+                   and any(isinstance(a, ProxyAction) and a.command.id == "segment" for a in b.menu().actions()))
+        acts = {a.command.id: a for a in btn.menu().actions() if isinstance(a, ProxyAction)}
+
+        def shows(cid):
+            return btn.icon().cacheKey() == acts[cid].icon().cacheKey()
+
+        assert shows("stuetzpunkt")
+        snapping.setSnappingConfig(config(TypeFlag=Qgis.SnappingTypes(Qgis.SnappingType.Segment)))   # in QGIS
+        settle()
+        assert shows("segment")
+        acts["stuetzpunkt"].trigger()                  # im Ribbon: beide an -> erster
+        settle()
+        assert shows("stuetzpunkt")
+        snapping.setSnappingConfig(config(TypeFlag=Qgis.SnappingTypes(Qgis.SnappingType.Centroid)))  # keiner im Menü
+        settle()
+        assert not shows("stuetzpunkt") and not shows("segment")
+    finally:
+        watch.stop()
+        hub.disconnect_all()
+        resolver.clear()
+        builtin_commands.unregister_all()
+        custom_controls.unregister_all()
+        w.deleteLater()
+        settle()
+
+
+def test_shipped_snapping_type_menu_follows_state():
+    from qgis_ribbon.core.model import Menu
+    ribbon = config_loader.load()
+    tab = next(t for t in ribbon.tabs if t.id == "bearbeiten")
+    menus = [e for g in tab.groups for e in g.elements if isinstance(e, Menu) and e.key == "Einrasttyp"]
+    assert menus and menus[0].icon_state == "checked"

@@ -21,7 +21,7 @@ from contextlib import contextmanager
 
 from qgis.PyQt.QtCore import QEvent, QObject, QPoint, QRect, Qt
 from qgis.PyQt.QtGui import QCursor, QGuiApplication
-from qgis.PyQt.QtWidgets import QApplication, QMenu, QToolButton
+from qgis.PyQt.QtWidgets import QApplication, QMenu, QToolBar, QToolButton
 
 from .qt_compat import APP_FILTER, action_widgets
 
@@ -54,7 +54,7 @@ def place_under(menu, rect):
 
 
 class _NextMenu(QObject):
-    """Ereignisfilter: legt das erste erscheinende Fenster, wenn es ein Menü ist, unter ``rect``."""
+    """Ereignisfilter: legt das erste erscheinende Fenster unter ``rect``, wenn es ein Menü oder eine Leiste ist."""
 
     def __init__(self, rect):
         QObject.__init__(self)
@@ -68,7 +68,7 @@ class _NextMenu(QObject):
         if not obj.isWindow() or obj.windowType() == Qt.WindowType.ToolTip:
             return False
         self.done = True
-        if isinstance(obj, QMenu):
+        if isinstance(obj, (QMenu, QToolBar)):     # Leiste: Popup „Leiste anzeigen“ (Erweiterungen)
             place_under(obj, self.rect)
             self.moved = obj
         return False

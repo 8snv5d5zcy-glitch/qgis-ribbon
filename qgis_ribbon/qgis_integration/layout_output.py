@@ -15,13 +15,15 @@ import re
 
 from qgis.core import (Qgis, QgsLayoutExporter, QgsLayoutItemLabel, QgsLayoutItemMap, QgsPrintLayout, QgsProject,
                        QgsVectorLayer)
-from qgis.PyQt.QtCore import Qt, QUrl
+from qgis.PyQt import sip
+from qgis.PyQt.QtCore import Qt, QTimer, QUrl
 from qgis.PyQt.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout,
                                  QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox,
                                  QPushButton, QVBoxLayout, QWidget)
 
-from ..core.i18n import tr
+from ..kit.i18n import tr
 from . import layout_ops
+from ..kit.signals import SignalHub
 
 SCOPE = "qgis_ribbon"
 FOLDER_KEY = "schnellexport/ordner"
@@ -81,6 +83,14 @@ def set_quick_folder(project, folder):
 
 def asks_before_overwrite(project):
     return not project.readBoolEntry(SCOPE, NO_ASK_KEY, False)[0]
+
+
+def set_asks_before_overwrite(project, on):
+    """Rückfrage beim Überschreiben im Schnellexport (Projekteinstellung; Standard: fragen)."""
+    if on:
+        project.removeEntry(SCOPE, NO_ASK_KEY)
+    else:
+        project.writeEntry(SCOPE, NO_ASK_KEY, True)
 
 
 def choose_folder(parent, start):
@@ -329,6 +339,88 @@ def set_coverage(atlas, layer):
             a.setEnabled(True)
 
     change_atlas(atlas, tr("Change atlas coverage layer"), apply)
+
+
+def refresh_atlas(atlas, preview, first=False):
+    """Objekte des Atlas neu ermitteln und in der Vorschau neu anspringen (Bugliste Nr. 7).
+
+    ``setCoverageLayer`` und die Filter- und Sortiereinstellungen ermitteln die
+    Objekte nicht neu; das Atlas-Bedienfeld von QGIS ruft danach selbst
+    ``updateFeatures``. Bei eingeschalteter Vorschau (``preview``) springt der
+    Atlas auf das erste (``first``) oder das bisherige Objekt, sonst bliebe die
+    Vorschau beim alten Layer, bis sie aus- und wieder eingeschaltet wird.
+    """
+    if not atlas.enabled() or atlas.coverageLayer() is None:
+        return
+    current = atlas.currentFeatureNumber()
+    atlas.updateFeatures()
+    count = atlas.count()
+    if not preview or count == 0:
+        return
+    atlas.seekTo(0 if first or not 0 <= current < count else current)
+
+
+ATLAS_FOLLOW_MS = 400      # Ruhezeit nach der letzten Atlas-Änderung (Tippen im Ausdrucksfeld)
+
+
+def atlas_signature(atlas):
+    """Einstellungen, von denen die Objekte des Atlas abhängen."""
+    layer = atlas.coverageLayer()
+    return (atlas.enabled(), layer.id() if layer is not None else None, atlas.pageNameExpression(),
+            atlas.filterFeatures(), atlas.filterExpression(), atlas.sortFeatures(), atlas.sortExpression(),
+            atlas.sortAscending())
+
+
+class AtlasFollower(object):
+    """Hält die Objekte des Atlas eines Layout-Fensters aktuell (Bugliste Nr. 7).
+
+    Hört auf ``changed``/``coverageLayerChanged`` des Atlas und auf den Rückgängig-Verlauf des
+    Layouts (Rückgängig stellt die Einstellungen her, ohne die Objekte neu zu ermitteln). Erst nach
+    ``ATLAS_FOLLOW_MS`` Ruhe und nur, wenn sich eine Einstellung wirklich geändert hat, wird neu
+    ermittelt: Ein großer Abdeckungslayer wird so nicht bei jedem Tastendruck gelesen.
+    ``preview()`` sagt, ob die Atlas-Vorschau des Fensters an ist.
+    """
+
+    def __init__(self, preview):
+        self.preview = preview
+        self.hub = SignalHub()
+        self.atlas = None
+        self._seen = None
+        self._timer = QTimer()
+        self._timer.setSingleShot(True)
+        self._timer.setInterval(ATLAS_FOLLOW_MS)
+        self._timer.timeout.connect(self.follow)
+
+    def watch(self, layout):
+        self.stop()
+        atlas = getattr(layout, "atlas", None) if layout is not None else None
+        if atlas is None:
+            return
+        self.atlas = atlas()
+        self._seen = atlas_signature(self.atlas)
+        self.hub.connect(self.atlas, "changed", self.schedule)
+        self.hub.connect(self.atlas, "coverageLayerChanged", self.schedule)
+        self.hub.connect(layout.undoStack().stack(), "indexChanged", self.schedule)
+
+    def schedule(self, *_args):
+        self._timer.start()          # neu starten: erst nach der letzten Änderung
+
+    def follow(self):
+        atlas = self.atlas
+        if atlas is None or sip.isdeleted(atlas):
+            return
+        seen = atlas_signature(atlas)
+        if seen == self._seen:
+            return
+        first = self._seen is None or seen[1] != self._seen[1]     # neuer Abdeckungslayer: erstes Objekt
+        self._seen = seen
+        refresh_atlas(atlas, bool(self.preview()), first)
+
+    def stop(self):
+        self._timer.stop()
+        self.hub.disconnect_all()
+        self.atlas = None
+        self._seen = None
 
 
 def set_page_name(atlas, expression):

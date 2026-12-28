@@ -66,7 +66,7 @@ The Layout and Insert tabs and the tabs for the selected item work with the sect
 
 ## Customizing
 
-Right-click, the ▾ menu and the editor work as in the main window, see [Customizing the ribbon](customize.md). Tabs, groups, Quick Access and KeyTips are separate for each kind of window: the editor in the layout window changes only the layout window. A saved **arrangement** and an exported file, on the other hand, contain both windows.
+Right-click, the ▾ menu, the settings and the editor work as in the main window, see [Customizing the ribbon](customize.md). Tabs, groups, Quick Access and KeyTips are separate for each kind of window: the editor in the layout window changes only the layout window. A saved **arrangement** and an exported file, on the other hand, contain both windows.
 
 ## What applies to both windows
 
@@ -74,6 +74,6 @@ Right-click, the ▾ menu and the editor work as in the main window, see [Custom
 
 ## Turning the ribbon off in the layout window
 
-**Ribbon in Layout Window** is in the ▾ menu of the Quick Access Toolbar and in the right-click menu. When it is off, the layout window shows the QGIS toolbars and the main window keeps its ribbon. The switch takes effect at once, also for open windows.
+**Ribbon in Layout Window** is on the page **General** of the ribbon settings. When it is off, the layout window shows the QGIS toolbars and the main window keeps its ribbon. The switch takes effect at once, also for open windows.
 
 The plugins' own toolbars stay visible in the layout window, as a second row below the ribbon.

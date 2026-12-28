@@ -21,8 +21,10 @@ from qgis.PyQt.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QDialogB
 
 from ..core import domains as model
 from ..qgis_integration import domains as store_mod
-from . import guide, theme
-from ..core.i18n import tr
+from ..kit import lifetime
+from . import guide
+from ..kit import theme
+from ..kit.i18n import tr
 
 TITLE = tr("Domains")
 LOG_TAG = "QGIS Ribbon"
@@ -385,5 +387,5 @@ def open_dialog(iface, layer=None):
     try:
         dlg.exec()
     finally:
-        dlg.deleteLater()
+        lifetime.dispose(dlg)
     return dlg

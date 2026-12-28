@@ -196,7 +196,7 @@ def test_right_arrow_reaches_the_last_tab(fake_iface, plugin, layers):
 @pytest.mark.parametrize("start,tab,target", SWITCHES)
 def test_context_in_view_with_german_labels(fake_iface, plugin, layers, width, start, tab, target):
     """Wie oben mit den langen deutschen Beschriftungen bei den Breiten aus der Sichtprüfung."""
-    from qgis_ribbon.core import i18n
+    from qgis_ribbon.kit import i18n
     assert i18n.language() == "de"
     fake_iface.mainWindow().resize(width, 800)
     settle()
@@ -309,7 +309,7 @@ def test_last_context_tab_comes_out_from_under_the_arrows(fake_iface, plugin, la
 
 def test_choosing_a_context_tab_keeps_its_context_in_view(fake_iface, plugin, layers):
     """Wählen eines Kontext-Tabs von Hand: der ganze Kontext bleibt im Bild (nicht nur der gewählte Tab)."""
-    from qgis_ribbon.core import i18n
+    from qgis_ribbon.kit import i18n
     assert i18n.language() == "de"
     fake_iface.set_active_layer(layers["vector"])
     settle()

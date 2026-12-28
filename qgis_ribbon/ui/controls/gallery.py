@@ -25,13 +25,16 @@ from qgis.PyQt.QtWidgets import (QAction, QApplication, QGridLayout, QHBoxLayout
                                  QSizePolicy, QToolButton, QWidget, QWidgetAction)
 
 from ...qgis_integration import builtin_commands, custom_commands
-from .. import icons, theme
+from ...kit import lifetime
+from ...kit import activation_guard, theme
+from .. import icons
 from ..html_text import escape, multiline
 from .buttons import (MENU_ARROW, ProxyAction, _base_button, activate_button, apply_size,
                       build_menu, remember, tooltip)
-from ...core.i18n import tr
+from ...core.customization import OWN_GALLERY_PREFIX
+from ...kit.i18n import tr
 
-TILE_WIDTH = 92          # Breite einer Kachel (Icon groß, Text darunter, z. B. „Zusammenführen“)
+TILE_WIDTH = 100         # Breite einer Kachel (Icon groß, Text darunter, z. B. „Zusammenführen“)
 COMPACT_TILE_WIDTH = 40  # kompakte Kachel im Ribbon: nur Icon
 EXPAND_WIDTH = 16        # Pfeil neben der Galerie im Ribbon
 EMPTY_TEXT = tr("No items available")
@@ -98,6 +101,7 @@ class GalleryGrid(QWidget):
         key = event.key()
         if key in (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space):
             if self.tiles[current].isEnabled():
+                activation_guard.anchor()
                 self.tiles[current].defaultAction().trigger()
             return True
         step = {Qt.Key.Key_Left: -1, Qt.Key.Key_Right: 1, Qt.Key.Key_Up: -self.columns,
@@ -160,7 +164,7 @@ def add_gallery(menu, command, ctx, section=False):
     def refill():
         for act in dynamic:
             menu.removeAction(act)
-            act.deleteLater()
+            lifetime.dispose(act)
         del dynamic[:]
         try:
             items = entries()
@@ -198,7 +202,7 @@ def add_gallery(menu, command, ctx, section=False):
 
 def _run_entry(ctx, command, entry):
     ctx.resolver.call(command, entry.callback)
-    ctx.after_trigger()
+    ctx.after_trigger(command)
 
 
 class _CommandState(object):
@@ -217,6 +221,12 @@ class _CommandState(object):
 
 
 def _icon(command, ctx):
+    shown = command.source.get("icon_from")
+    if shown and command.gallery is not None:
+        # Eigene Galerie aus dem Editor: Icon des gewählten Eintrags
+        item = next((c for c in command.gallery.items if c.id == shown), None)
+        if item is not None:
+            return icons.command_icon(item, _icon(item, ctx))
     res = ctx.resolver.resolve(command)
     if not res.icon.isNull():
         return res.icon
@@ -233,6 +243,8 @@ def gallery_button(command, size, ctx, parent, items=()):
     btn.setMenu(menu)
     btn.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
     btn.setObjectName("ribbon_gallery_btn_" + command.id)
+    if command.id.startswith(OWN_GALLERY_PREFIX):
+        btn.setProperty("ribbon_own", command.id[len(OWN_GALLERY_PREFIX):])   # Rechtsklick: Anpassen
     btn._state = _CommandState(command, btn, ctx, res.available)
     remember(btn, command.label, True)
     apply_size(btn, size, command.label, True)

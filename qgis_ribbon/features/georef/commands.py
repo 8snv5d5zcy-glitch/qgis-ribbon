@@ -10,10 +10,10 @@ import os
 from qgis.core import Qgis, QgsProviderRegistry
 from qgis.PyQt.QtWidgets import QAction, QFileDialog
 
-from ..core import georef
-from ..core.i18n import tr
-from . import custom_commands, georef_ops, georef_session
-from .builtin_commands import StateAction, ToolAction
+from . import core as georef
+from ...kit.i18n import tr
+from . import compare, ops as georef_ops, session as georef_session
+from ...kit.command_env import StateAction, ToolAction
 
 LOG_TAG = "QGIS Ribbon"
 LAST_DIR_KEY = "qgis_ribbon/georef_ordner"
@@ -169,9 +169,33 @@ class GeorefToolAction(ToolAction):
             self._canvas.unsetMapTool(self.tool)
 
 
+def comparison(env):
+    """Vergleich des Tabs Georeferenzieren: Ziel ist immer der Arbeitslayer der Sitzung.
+
+    Eigene Instanz neben der des Tabs Darstellung (dort ist das Ziel der aktive Layer), damit
+    ein anderer gewählter Layer nicht mitgewischt wird. Endet die Sitzung, hört das Flimmern auf.
+    """
+    def create():
+        state = compare.Comparison(env.iface.mapCanvas(), lambda: _work_layers(env), env.settings)
+
+        def ended():
+            if _session(env) is None:
+                state.targets_changed()
+
+        if env.hub is not None:
+            env.hub.connect(_manager(env), "changed", ended)
+        return state
+    return env.shared("georef_vergleich", create)
+
+
+def _work_layers(env):
+    session = _session(env)
+    return [session.layer] if session is not None and session.layer is not None else []
+
+
 def _tool(mode):
     def factory(env, command):
-        tool = env.keep(georef_session.GeorefTool(env.iface.mapCanvas(), _manager(env), mode))
+        tool = env.keep(georef_session.GeorefTool(env.iface.mapCanvas(), _manager(env), mode, comparison(env)))
         act = env.keep(GeorefToolAction(env, command.label, tool,
                                         lambda _layer: _session(env) is not None and _preparing(_session(env))))
         return _follow(env, act)
@@ -181,9 +205,33 @@ def _tool(mode):
 # -- Passpunkte und Abschließen ------------------------------------------------------
 
 def georef_passpunkt(env, command):
-    tool = env.keep(georef_session.GcpTool(env.iface.mapCanvas(), _manager(env)))
+    tool = env.keep(georef_session.GcpTool(env.iface.mapCanvas(), _manager(env), comparison(env)))
     act = env.keep(GeorefToolAction(env, command.label, tool, lambda _layer: _session(env) is not None))
     return _follow(env, act)
+
+
+# -- Vergleichen: Wischen und Flimmern -------------------------------------------------
+
+def georef_wischen(env, command):
+    """Wischen mit dem Arbeitslayer als Ziel; endet mit jedem anderen Werkzeug oder der Sitzung."""
+    tool = env.keep(compare.SwipeTool(env.iface.mapCanvas(), comparison(env)))
+    act = env.keep(GeorefToolAction(env, command.label, tool, lambda _layer: _session(env) is not None))
+    return _follow(env, act)
+
+
+def georef_flimmern(env, command):
+    state = comparison(env)
+
+    def run(_session, checked):
+        if checked:
+            state.start_flicker()
+        else:
+            state.stop_flicker()
+
+    act = env.keep(SessionAction(env, command.label, run, checked=lambda _s: state.flickering))
+    if env.hub is not None:
+        env.hub.connect(state, "changed", act.refresh)
+    return act
 
 
 def _points_dir(env, session):
@@ -273,17 +321,21 @@ BUTTONS = {
     "ribbon.georef_wiederholen": georef_wiederholen,
     "ribbon.georef_abbrechen": georef_abbrechen,
     "ribbon.georef_passpunkt": georef_passpunkt,
+    "ribbon.georef_wischen": georef_wischen,
+    "ribbon.georef_flimmern": georef_flimmern,
     "ribbon.georef_punkte_laden": georef_punkte_laden,
     "ribbon.georef_punkte_speichern": georef_punkte_speichern,
     "ribbon.georef_speichern": georef_speichern,
 }
 
 
-def register_all():
-    for cid, factory in BUTTONS.items():
-        custom_commands.register(cid, factory, "button")
+def _lazy(module, name):
+    """Befehle mit Dialog oder Bedienfeld: Modul erst beim Aufbau laden."""
+    def factory(env, command):
+        from importlib import import_module
+        return getattr(import_module("." + module, __package__), name)(env, command)
+    return factory
 
 
-def unregister_all():
-    for cid in BUTTONS:
-        custom_commands.unregister(cid)
+BUTTONS["ribbon.georef_entzerren"] = _lazy("dialog", "georef_entzerren")
+BUTTONS["ribbon.georef_tabelle"] = _lazy("panel", "georef_tabelle")

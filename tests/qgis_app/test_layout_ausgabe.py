@@ -237,6 +237,25 @@ def test_atlas_settings_are_undoable(layer):
     assert atlas.enabled()
 
 
+def test_new_coverage_layer_takes_effect_in_preview(layer):
+    """Bugliste Nr. 7: neuer Abdeckungslayer bei laufender Vorschau ohne Aus- und Einschalten."""
+    other = points("andere")
+    layout = a4()
+    atlas = layout.atlas()
+    try:
+        layout_output.set_coverage(atlas, layer)
+        layout_output.refresh_atlas(atlas, preview=False)
+        atlas.beginRender()                       # Vorschau an
+        atlas.seekTo(atlas.count() - 1)
+        layout_output.set_coverage(atlas, other)
+        layout_output.refresh_atlas(atlas, preview=True, first=True)
+        assert atlas.count() == other.featureCount() and atlas.currentFeatureNumber() == 0
+        assert atlas.layout().reportContext().layer() is other
+    finally:
+        atlas.endRender()
+        QgsProject.instance().removeMapLayer(other.id())
+
+
 def test_atlas_from_layer_is_one_step(layer):
     layout = a4()
     map_item = layout_output.atlas_from_layer(layout, layer)
@@ -349,3 +368,51 @@ def test_report_hides_output_controls(ribbons, report):  # noqa: F811
     settle()
     env = ribbons.ribbons[report.window()].env
     assert layout_output._print_layout(env) is None
+
+
+def test_atlas_names_never_empty(layer):
+    """Bugliste Nr. 3: leerer Seitenname wird „Seite n“ statt einer unsichtbaren Zeile."""
+    from qgis_ribbon.qgis_integration import layout_ops
+    layout = a4()
+    atlas = layout.atlas()
+    layout_output.set_coverage(atlas, layer)
+    atlas.setPageNameExpression("CASE WHEN \"nr\" = 1 THEN NULL ELSE \"name\" END")
+    atlas.updateFeatures()
+    names = layout_ops.atlas_names(atlas)
+    assert names[0] == "P0" and names[2] == "P2"
+    assert names[1].strip() and names[1] != "P1"
+
+
+def test_atlas_follower_after_undo_and_typing(layer, monkeypatch):
+    """Bugliste Nr. 7 (Review): Rückgängig ermittelt die Objekte neu; Tippen nur einmal nach der Ruhezeit."""
+    other = points("andere")
+    other.dataProvider().addFeatures([QgsFeature(other.fields())])
+    layout = a4()
+    atlas = layout.atlas()
+    preview = {"on": True}
+    follower = layout_output.AtlasFollower(lambda: preview["on"])
+    calls = []
+    real = layout_output.refresh_atlas
+    monkeypatch.setattr(layout_output, "refresh_atlas", lambda *a: (calls.append(a[1:]), real(*a)))
+    try:
+        layout_output.set_coverage(atlas, layer)
+        follower.watch(layout)
+        atlas.beginRender()
+        layout_output.set_coverage(atlas, other)
+        follower.follow()                          # wie nach der Ruhezeit
+        assert atlas.count() == other.featureCount() == 4 and calls[-1] == (True, True)
+        layout.undoStack().stack().undo()
+        assert atlas.coverageLayer() is layer
+        follower.follow()
+        assert atlas.count() == layer.featureCount()
+        n = len(calls)
+        for text in ('"nr"', '"nr" > 0', '"nr" > 0 and "name" is not null'):
+            atlas.setPageNameExpression(text)       # Tippen: nur die Zeit läuft neu an
+        assert len(calls) == n and follower._timer.isActive()
+        follower.follow()
+        follower.follow()                          # nichts mehr geändert: kein zweites Lesen
+        assert len(calls) == n + 1 and calls[-1] == (True, False)
+    finally:
+        follower.stop()
+        atlas.endRender()
+        QgsProject.instance().removeMapLayer(other.id())

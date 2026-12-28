@@ -29,7 +29,7 @@ Alt zusammen mit einem Buchstaben (zum Beispiel Alt+P) öffnet wie gewohnt die M
 
 ## Kürzel anpassen
 
-**Kürzel anpassen …** im Menü ▾ der Schnellzugriffsleiste oder im Rechtsklick-Menü öffnet eine Liste aller Kürzel.
+Die Seite **Tastatur** der Ribbon-Einstellungen (**Einstellungen …** im Rechtsklick-Menü oder im Menü ▾) zeigt eine Liste aller Kürzel.
 
 ![Kürzel anpassen](../images/de/keytip_dialog.png)
 
@@ -48,6 +48,7 @@ Das Feld **Befehl suchen** rechts in der Kopfzeile findet Befehle nach Name, Bes
 ![Befehlssuche](../images/de/search.png)
 
 - Öffnen: in das Feld klicken, oder **Alt**, dann **Q**.
+- Solange das Feld leer ist, zeigt es unter **Zuletzt verwendet** die letzten acht Befehle, die über Ribbon, Suche, Schnellzugriff oder Kürzel ausgelöst wurden. Tippen ersetzt die Liste durch die Treffer.
 - In einem schmalen Fenster wird das Feld schmaler und zuletzt zu einer Lupe; ein Klick darauf oder **Alt**, dann **Q** klappt das Feld über den Tabs auf.
 - Jeder Treffer zeigt, wo der Befehl steht (zum Beispiel *Analyse › Werkzeuge*). Befehle aus den QGIS-Menüs sind mit *QGIS:* gekennzeichnet, Befehle ohne Platz im Ribbon (etwa **Eigenschaften: Metadaten** oder **Projekteigenschaften: KBS**) mit *Befehlsvorrat*. Ein QGIS-Untermenü wie **Zuletzt verwendet** öffnet sich unter dem Suchfeld. Der Ort steht gedämpft neben dem Namen; ist die Liste zu schmal, wird der Ort gekürzt, nie der Name.
 - Funktionen des Ribbons stehen mit dem Ort *Ribbon*: zum Beispiel findet *anpassen* **Ribbon anpassen**, *dunkel* den dunklen Modus unter *Ribbon › Darstellung*, dazu Anordnungen, **Klassische QGIS-Oberfläche** und die Anleitung.
@@ -57,14 +58,30 @@ Das Feld **Befehl suchen** rechts in der Kopfzeile findet Befehle nach Name, Bes
 - **Esc** leert das Feld und kehrt zur Karte zurück.
 - Groß- und Kleinschreibung spielen keine Rolle. Umlaute lassen sich als ae, oe, ue und ss eingeben.
 
+## Tastenkürzel
+
+Die Seite **Tastatur** der Ribbon-Einstellungen zeigt die Tastenkürzel von QGIS (zum Beispiel Strg+S) und ändert sie. Es gibt nur eine Liste: Das Ribbon liest die Tastenkürzel aus QGIS und speichert Änderungen dort, **Einstellungen › Tastenkürzel** von QGIS zeigt also dieselben Tasten.
+
+- Der Reiter **Allgemein** zeigt die Tastenkürzel des Hauptfensters, **Georeferenzieren** die, die nur beim Georeferenzieren gelten (P, W), und **Layout** die des Layoutfensters (nur solange ein Layoutfenster offen ist).
+- Jede Zeile zeigt Befehl, Tastenkürzel, Standard von QGIS, den Ort im Ribbon und die Herkunft (QGIS, Plugin oder Ribbon). Das Suchfeld findet Befehle nach Name oder Tastenkürzel; die Auswahl darüber zeigt die vergebenen Tastenkürzel, alle Befehle, die im Ribbon oder nur Konflikte.
+- Eine Taste, die im selben Fenster doppelt vergeben ist, ist rot markiert; gelb heißt, dass einer der beiden Befehle nur in einem besonderen Modus wie dem Georeferenzieren gilt.
+- **Ändern …** (oder Doppelklick) nimmt eine neue Taste auf und sagt sofort, ob sie belegt ist. Ist sie belegt, fragt das Ribbon und nimmt sie dann dem anderen Befehl weg. **Entfernen** löscht das Tastenkürzel, **Standard** stellt das von QGIS wieder her. Gespeichert wird mit **OK**, **Abbrechen** verwirft die Änderungen.
+- Auch Befehle des Ribbons, die QGIS nicht als Aktion kennt (Verarbeitungswerkzeuge, eigene Dropdowns, manche Plugin-Befehle), bekommen ein Tastenkürzel. QGIS führt sie dann als *qgis_ribbon_…*; der Tooltip im Ribbon zeigt die Taste.
+- **Exportieren** speichert alle oder nur die geänderten Tastenkürzel als Datei im Format des QGIS-Dialogs; **Importieren …** liest eine solche Datei (auch eine aus QGIS), zeigt die Änderungen und merkt sie für **OK** vor.
+- **Tastenkürzel von QGIS …** öffnet den Dialog von QGIS; danach wird die Liste neu gelesen.
+- **KeyTips zeigen, wenn Alt gedrückt und losgelassen wird** schaltet die Kürzel (Alt) aus und ein; **Kürzel anpassen** öffnet ihre Liste.
+
+Beim Speichern einer Anordnung werden die Tastenkürzel mitgespeichert, die vom Standard abweichen. Wird eine Anordnung mit anderen Tastenkürzeln geladen, zeigt das Ribbon die Unterschiede und fragt, ob sie übernommen werden sollen; Tastenkürzel gelten für ganz QGIS, nicht nur für das Ribbon.
+
 ## Weitere Tasten
 
 | Taste | Wirkung |
 |---|---|
 | Strg+F1 | Ribbon minimieren oder wieder zeigen |
 | F1 im Editor | diese Anleitung |
+| Alt+↑ / Alt+↓ in der Attributtabelle | vorige oder nächste Zeile: Objekt auswählen, hinzoomen, aufblinken lassen (siehe [Weitere Werkzeuge](tools.md)) |
 
-Die Tastenkürzel von QGIS (zum Beispiel Strg+S, Strg+Z) gelten weiter. Die Tooltips im Ribbon zeigen das Tastenkürzel eines Befehls.
+Die Tastenkürzel von QGIS (zum Beispiel Strg+S, Strg+Z) gelten weiter. Die Tooltips im Ribbon zeigen das Tastenkürzel eines Befehls; geändert wird es auf der Seite Tastatur (siehe oben).
 
 ## Auf dem Mac
 

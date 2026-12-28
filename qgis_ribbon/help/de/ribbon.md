@@ -14,7 +14,7 @@ Das Ribbon besteht aus der **Kopfzeile** (Schnellzugriffsleiste, Tabs, Befehlssu
 | Einfügen | Projekt, Neue Layer, Stile, Favoriten |
 | Analyse | Geoverarbeitung, Werkzeuge |
 | Ansicht | Verknüpfen, Fenster, Barrierefreiheit, Navigation |
-| Bearbeiten | Zwischenablage, Bearbeitung, Einrasten, Konstruktion, Objekte, Auswahl, Werkzeuge, Höhe |
+| Bearbeiten | Zwischenablage, Bearbeitung, Einrasten, Konstruktion, Formen, Objekte, Auswahl, Werkzeuge, Höhe |
 | Bilddaten | Ausrichten, Analyse |
 | Teilen | Paket, Speichern als, Ausgabe |
 | Erweiterungen | Befehle installierter Plugins, siehe [Erweiterungen](extensions.md) |
@@ -26,6 +26,8 @@ Beginnt die Bearbeitung eines Layers, wechselt das Ribbon zum Tab **Bearbeiten**
 In **Bearbeitung** wirken **Bearbeiten**, **Speichern** und **Verwerfen** nur auf den aktiven Layer; nach Speichern oder Verwerfen bleibt die Bearbeitung an. **Alle speichern** und **Alle verwerfen** wirken auf alle Layer in Bearbeitung. Vor dem Verwerfen kommt eine Rückfrage.
 
 **Konstruktion › Erweiterte Digitalisierung** schaltet die Konstruktionshilfen ein oder aus (Abstand, Winkel, Koordinaten beim Digitalisieren). Der Schalter ist bedienbar, solange ein Werkzeug aktiv ist, das sie unterstützt, etwa **Erstellen** oder **Ändern**. Das Panel öffnet sich dabei nicht; **Konstruktionspanel** im Dropdown des Buttons blendet es ein oder aus, ohne die Hilfen ein- oder auszuschalten.
+
+**Formen** enthält die Formwerkzeuge von QGIS: die Dropdowns **Kreis**, **Ellipse**, **Rechteck** und **Regelmäßiges Polygon** mit je allen Varianten (zum Beispiel *Kreis aus 3 Punkten* oder *Rechteck aus Ausdehnung*) und **Kreiskette nach Radius**. Die Werkzeuge sind bedienbar, solange **Erstellen** auf einem Linien- oder Flächenlayer läuft; die Wahl stellt die Digitalisiertechnik auf Form. Das Dropdown zeigt das Icon der gewählten Form. **Mit Segmenten digitalisieren** im Dropdown **Digitalisiertechnik** schaltet zurück auf gerade Segmente.
 
 **Einrasten** zeigt die Einstellungen der QGIS-Einrastleiste einzeln: **Einrasten** schaltet das Einrasten ein oder aus, **Einrastoptionen** im Dropdown öffnet die ganze Leiste. Daneben stehen **Modus** (aktiver Layer, alle Layer, erweiterte Konfiguration), das Dropdown **Einrasttyp** mit Häkchen für Stützpunkte, Segmente, Flächen, Schwerpunkte, Segmentmitten und Linienendpunkte (mehrere zugleich) und **Toleranz** mit ihrer Einheit. Die kleinen Icons schalten Spurverfolgung, Selbsteinrasten und das Einrasten auf Schnittpunkte. Die Einstellungen gehören zum Projekt; Änderungen in der QGIS-Leiste oder beim Laden eines Projekts zeigt der Ribbon sofort an. Bei erweiterter Konfiguration legen Sie Typ und Toleranz je Layer in den Einrastoptionen fest; die Felder im Ribbon sind dann grau.
 
@@ -39,6 +41,11 @@ Manche Tabs erscheinen nur, wenn sie zum aktiven Layer im Bedienfeld Layer passe
 - **Tabelle** (Layer ohne Geometrie): Daten
 - **Rasterlayer**, **Vektorkacheln**, **Punktwolke**, **Netz:** Darstellung
 - **Gruppe** (eine Gruppe im Bedienfeld Layer gewählt): Darstellung
+- **Attributtabelle** (zuletzt wurde eine Attributtabelle benutzt, als Fenster oder angedockt): Attributtabelle
+
+Der Tab **Attributtabelle** erscheint, sobald eine Attributtabelle den Fokus hat. Das Ribbon wechselt nicht von selbst dorthin; ein Klick auf den Tab genügt. Seine Gruppen **Bearbeiten**, **Auswahl**, **Karte**, **Felder** und **Filter** wirken auf die zuletzt benutzte Tabelle und ihren Layer, nicht auf den aktiven Layer im Bedienfeld Layer. Ein Klick in die Karte oder die Layerliste blendet den Tab wieder aus.
+
+Sind im Bedienfeld Layer mehrere Layer gewählt, sind die Befehle grau, die nur auf einen Layer wirken (Layereigenschaften, Symbolisierung, Beschriftung, Felder). Attributtabelle öffnen und Bearbeiten bleiben bedienbar; QGIS wendet sie auf alle gewählten Layer an.
 
 ![Kontext-Tab Darstellung eines Vektorlayers](../images/de/contextual.png)
 
@@ -66,11 +73,21 @@ Befehle, die gerade nicht anwendbar sind (zum Beispiel *Auswahl aufheben* ohne A
 
 - **Große, mittlere und kleine Buttons** führen einen Befehl aus. Buttons, die etwas ein- oder ausschalten (zum Beispiel ein Kartenwerkzeug), bleiben hervorgehoben, solange sie aktiv sind.
 - **Split-Buttons** haben zwei Teile: Der obere oder linke Teil führt den Hauptbefehl aus, der Pfeil ▾ öffnet verwandte Befehle.
-- **Menüs** (Beschriftung mit ▾) öffnen eine Liste von Befehlen.
+- **Menüs** (Beschriftung mit ▾) öffnen eine Liste von Befehlen. Menüs mit genau einer Wahl, wie **Einrasttyp** oder **Digitalisiertechnik** (Tab Bearbeiten), zeigen das Icon der eingestellten Wahl; es folgt auch Änderungen in QGIS selbst.
 - **Galerien** zeigen eine Auswahl von Werkzeugen oder Stilen (zum Beispiel die Geoverarbeitungswerkzeuge im Tab Analyse). Der Pfeil an der Seite zeigt alle Einträge. Welche Einträge erscheinen, lässt sich ändern, siehe [Ribbon anpassen](customize.md).
 - **Steuerelemente** wie Felder für Maßstab, Deckkraft oder Schrift wirken direkt auf den aktiven Layer.
 - **Dialog-Launcher:** Der kleine Pfeil ↘ rechts unten in einer Gruppe öffnet den passenden QGIS-Dialog mit weiteren Einstellungen.
 - **Tooltips** zeigen Name, Beschreibung und Tastenkürzel eines Befehls.
+
+**Dropdown, Menü oder Galerie?** Alle drei haben einen Pfeil ▾, sie unterscheiden sich darin, was ein Klick auf den Button selbst macht:
+
+| Form | Klick auf den Button | Pfeil ▾ | Gut für |
+|---|---|---|---|
+| **Dropdown** (Split-Button) | führt den Hauptbefehl aus | Liste weiterer Befehle | einen häufigen Befehl mit seltenen Verwandten |
+| **Menü** | öffnet nur die Liste | – (der ganze Button ist der Pfeil) | mehrere gleichrangige Befehle unter einer eigenen Beschriftung |
+| **Galerie** | öffnet ein Feld mit Kacheln | – | viele ähnliche Befehle, die man am Icon erkennt |
+
+Alle drei lassen sich im Editor auch selbst aus einem Button machen, siehe [Eigene Dropdowns, Menüs und Galerien](customize.md).
 
 Ist das Fenster schmal, klappen Gruppen von rechts zu einem einzelnen Button zusammen. Ein Klick darauf zeigt die Gruppe als Ausklappliste.
 
@@ -85,7 +102,7 @@ Die kleinen Icons links in der Kopfzeile bilden die **Schnellzugriffsleiste**. I
 - **Reihenfolge:** im Editor, siehe [Ribbon anpassen](customize.md).
 - **Standard wiederherstellen** im Menü ▾ stellt die gelieferten Befehle wieder her.
 
-Das Menü ▾ enthält außerdem die Einstellungen des Ribbons: Kürzel, Minimieren, Editor, Anordnungen, Darstellung, QGIS-Menüleiste ausblenden, klassische QGIS-Oberfläche und diese Anleitung. Dieselben Einträge stehen im Rechtsklick-Menü des Ribbons:
+Das Menü ▾ enthält außerdem **Ribbon minimieren** und **Einstellungen …**. Das Rechtsklick-Menü des Ribbons bietet Ribbon minimieren, Ribbon anpassen (Editor), Anordnungen, Einstellungen und diese Anleitung. **Einstellungen …** öffnet die Ribbon-Einstellungen mit den Seiten Allgemein, Darstellung, Tastatur, Attributtabelle, Kartenreiter und Layout-Fenster; Seiten ohne Bezug (etwa im Layout-Fenster) sind ausgegraut:
 
 ![Rechtsklick-Menü des Ribbons](../images/de/context_menu.png)
 

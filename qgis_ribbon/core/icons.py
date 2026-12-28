@@ -12,7 +12,9 @@ Modus und Zustand ein. Dazu die Zuordnung Befehls-ID -> Motiv (``befehle``),
 Menü-Elemente ohne eigenen Befehl nach Beschriftung (``menues``), Symbole
 der Oberfläche (``oberflaeche``: Launcher, Pfeile, Suche …) und Motive für
 Werkzeuge eines Anbieters ohne eigenes Icon (``laufzeit``: Anbieter-ID -> Motiv,
-z. B. eigene Skripte statt des Zahnrads von QGIS).
+z. B. eigene Skripte statt des Zahnrads von QGIS) und Knöpfe von QGIS selbst
+nach ihrem QGIS-Theme-Icon (``qgis``: z. B. ``/mActionAddGroup.svg`` -> Motiv,
+Leiste über dem Layer-Bedienfeld).
 
 ``check(data, command_ids)`` prüft Form und Zuordnung (bekannte Befehle,
 vorhandene Motive, erlaubte Elemente).
@@ -22,8 +24,8 @@ import io
 import os
 import re
 
-from . import yaml_cache
-from .i18n import tr
+from ..kit import yaml_cache
+from ..kit.i18n import tr
 
 DEFAULT_ICONS = os.path.join(os.path.dirname(os.path.dirname(__file__)), "config", "icons",
                              "kontur.yaml")
@@ -36,6 +38,7 @@ FILL_OPACITY = 0.22
 _ELEMENT = re.compile(r'^<(path|rect|circle|ellipse|line|polyline|polygon)\s[^<>]*/>$')
 _FORBIDDEN = re.compile(r'(#[0-9A-Fa-f]{3}|style\s*=|stroke\s*=|fill\s*=\s*"(?!none)|url\()')
 _ID = re.compile(r"^[a-z][a-z0-9_]*$")
+_THEME_ICON = re.compile(r"^/[A-Za-z0-9_/.-]+\.(svg|png)$")
 
 
 class IconError(ValueError):
@@ -45,12 +48,13 @@ class IconError(ValueError):
 
 
 class IconSet(object):
-    def __init__(self, motifs, commands, menus, ui, runtime=None):
+    def __init__(self, motifs, commands, menus, ui, runtime=None, qgis=None):
         self.motifs = motifs        # Name -> {Rolle: [Element]}
         self.commands = commands    # Befehls-ID -> Motiv
         self.menus = menus          # Menü-Beschriftung -> Motiv
         self.ui = ui                # Oberflächen-Symbol -> Motiv
         self.runtime = runtime or {}  # Anbieter-ID -> Motiv (Werkzeuge ohne eigenes Icon)
+        self.qgis = qgis or {}      # QGIS-Theme-Icon -> Motiv (Knöpfe von QGIS)
 
     def for_command(self, command_id):
         return self.commands.get(command_id)
@@ -63,6 +67,9 @@ class IconSet(object):
 
     def for_provider(self, provider_id):
         return self.runtime.get(provider_id)
+
+    def for_qgis_icon(self, theme_path):
+        return self.qgis.get(theme_path)
 
 
 def svg(motif, contour, accent, fill=None, stroke=STROKE_LARGE):
@@ -88,7 +95,8 @@ def parse(data, command_ids=None):
         raise IconError(errors)
     motifs = {name: {r: list(m.get(r) or ()) for r in ROLES} for name, m in data["motive"].items()}
     return IconSet(motifs, dict(data.get("befehle") or {}), dict(data.get("menues") or {}),
-                   dict(data.get("oberflaeche") or {}), dict(data.get("laufzeit") or {}))
+                   dict(data.get("oberflaeche") or {}), dict(data.get("laufzeit") or {}),
+                   dict(data.get("qgis") or {}))
 
 
 def check(data, command_ids=None):
@@ -112,7 +120,7 @@ def check(data, command_ids=None):
                     errors.append(tr("Motif %s/%s: invalid element: %r") % (name, role, el))
                 elif _FORBIDDEN.search(el):
                     errors.append(tr("Motif %s/%s: color or style in element: %r") % (name, role, el))
-    for section in ("befehle", "menues", "oberflaeche", "laufzeit"):
+    for section in ("befehle", "menues", "oberflaeche", "laufzeit", "qgis"):
         mapping = data.get(section) or {}
         if not isinstance(mapping, dict):
             errors.append(tr("Section %s: not an object") % section)
@@ -122,6 +130,8 @@ def check(data, command_ids=None):
                 errors.append(tr("%s: %s -> unknown motif %r") % (section, key, motif))
             if section == "laufzeit" and not _ID.match(str(key)):
                 errors.append(tr("laufzeit: invalid provider id %r") % (key,))
+            if section == "qgis" and not _THEME_ICON.match(str(key)):
+                errors.append(tr("qgis: invalid theme icon %r") % (key,))
             if section == "befehle" and command_ids is not None and key not in command_ids:
                 errors.append(tr("befehle: unknown command %r") % (key,))
     return errors

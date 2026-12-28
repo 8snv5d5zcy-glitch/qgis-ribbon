@@ -13,7 +13,7 @@ from qgis_ribbon.qgis_integration import builtin_commands, symbol_ops
 from qgis_ribbon.qgis_integration.action_resolver import ActionResolver
 from qgis_ribbon.qgis_integration.custom_commands import CommandEnv
 from qgis_ribbon.qgis_integration.layer_watch import LayerWatch
-from qgis_ribbon.qgis_integration.signals import SignalHub
+from qgis_ribbon.kit.signals import SignalHub
 from qgis_ribbon.ui.controls import custom as custom_controls
 from qgis_ribbon.ui.ribbon_widget import RibbonWidget
 
@@ -301,3 +301,27 @@ def test_edit_symbol_opens_symbol_editor_for_class(ribbon, fake_iface, monkeypat
     edit_button(w).click()
     settle()
     assert len(seen) == 1
+
+
+def test_layer_tree_legend_follows_fill_color():
+    """Bugliste Nr. 4: Die Legende in der Layerliste zeigt die neue Farbe, auch nach Rückgängig."""
+    from qgis.core import QgsLayerTree, QgsLayerTreeModel
+    poly = layer("Polygon")
+    sym = QgsSymbol.defaultSymbol(poly.geometryType())
+    sym.setColor(QColor("#0000ff"))
+    poly.setRenderer(QgsSingleSymbolRenderer(sym))
+    root = QgsLayerTree()
+    node = root.addLayer(poly)
+    model = QgsLayerTreeModel(root)
+
+    def legend_color():
+        legend = model.layerLegendNodes(node)
+        return legend[0].symbol().color().name() if legend else None
+
+    key = symbol_ops._items(poly)[0].ruleKey()
+    symbol_ops.change(poly, key, lambda sym: sym.setColor(QColor("#ff0000")), "Farbe")
+    assert legend_color() == "#ff0000"
+    poly.undoStackStyles().undo()
+    assert legend_color() == "#0000ff"
+    del model, root
+

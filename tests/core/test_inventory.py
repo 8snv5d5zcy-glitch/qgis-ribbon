@@ -95,6 +95,9 @@ def test_check_invalid_and_unchecked_types():
                         idx)[0] == UNCHECKED
     assert check_source({"type": "iface_action"}, idx)[0] == INVALID
     assert check_source({"type": "custom", "id": "ribbon.basemap"}, idx)[0] == UNCHECKED
+    # Formwerkzeug: nur über QGIS prüfbar, ohne ID ungültig
+    assert check_source({"type": "qgis_shape", "id": "circle-from-2-points"}, idx)[0] == UNCHECKED
+    assert check_source({"type": "qgis_shape"}, idx)[0] == INVALID
 
 
 def test_label():

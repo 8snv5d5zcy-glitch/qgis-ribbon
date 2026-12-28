@@ -373,3 +373,20 @@ def test_plugin_menu_entries_survive_arrangement_round_trip():
     again, warnings = cz.from_dict(data, full)
     assert not warnings
     assert cz.to_dict(again, full) == data
+
+
+def test_structure_diff_names_added_removed_and_changed_fields():
+    a = ext.FoundAction(key="m/A/@a", label="A", group="P")
+    b = ext.FoundAction(key="m/A/@b", label="B", group="P", description="alt")
+    c = ext.FoundAction(key="m/A/@c", label="C", group="P")
+    b2 = ext.FoundAction(key="m/A/@b", label="B neu", group="P", description="neu")
+    diff = ext.structure_diff([a, b], [b2, c], (1,), (1,))
+    assert diff == {"added": ["m/A/@c"], "removed": ["m/A/@a"],
+                    "changed": {"m/A/@b": ["label", "description"]}}
+    assert ext.structure_diff([a, b], [b2], texts=True)["changed"] == {
+        "m/A/@b": {"label": ["B", "B neu"], "description": ["alt", "neu"]}}
+    assert ext.structure_diff([a, b], [b, a]) == {"order": True}
+    assert ext.structure_diff([a], [a], (1,), (2,)) == {"bars": True}
+    many = [ext.FoundAction(key="k%d" % i, label="x", group="g") for i in range(15)]
+    diff = ext.structure_diff([], many)
+    assert len(diff["added"]) == ext.DIFF_LIMIT and diff["more"] == 15 - ext.DIFF_LIMIT

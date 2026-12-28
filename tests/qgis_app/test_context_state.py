@@ -4,7 +4,7 @@ from qgis.PyQt import sip
 
 from qgis_ribbon.core.conditions import Snapshot
 from qgis_ribbon.qgis_integration.context_state import ContextState, snapshot
-from qgis_ribbon.qgis_integration.signals import SignalHub
+from qgis_ribbon.kit.signals import SignalHub
 
 ALL = frozenset({"add", "delete", "rename"})  # Speicherlayer können alle Feldänderungen
 
@@ -123,3 +123,31 @@ def test_stop_ends_updates(fake_iface, layers):
     assert len(rec.calls) == n
     assert len(state.layer_hub) == 0
     v.removeSelection()
+
+
+def test_several_selected_layers(fake_iface, layers):
+    from qgis.core import QgsProject
+    from qgis.PyQt.QtCore import QItemSelectionModel
+    project = QgsProject.instance()
+    added = [l for l in (layers["vector"], layers["table"]) if project.mapLayer(l.id()) is None]
+    project.addMapLayers(added)
+    view = fake_iface.layerTreeView()
+    root = project.layerTreeRoot()
+    fake_iface.set_active_layer(layers["vector"])
+    state, hub, rec = start(fake_iface)
+    try:
+        assert not rec.last[0].several_layers
+        model = view.selectionModel()
+        for layer in (layers["vector"], layers["table"]):
+            index = view.node2index(root.findLayer(layer.id()))
+            model.select(index, QItemSelectionModel.SelectionFlag.Select | QItemSelectionModel.SelectionFlag.Rows)
+        settle()
+        assert rec.last[0].several_layers
+        model.clearSelection()
+        settle()
+        assert not rec.last[0].several_layers
+    finally:
+        state.stop()
+        hub.disconnect_all()
+        assert len(state.tree_hub) == 0
+        project.removeMapLayers([l.id() for l in added])

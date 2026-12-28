@@ -18,7 +18,7 @@ automatischen Wechsel auf einen Tab aus (``activate_on``).
 
 from dataclasses import dataclass, fields
 from typing import FrozenSet, Optional
-from .i18n import tr
+from ..kit.i18n import tr
 
 # Layerarten im Snapshot. QGIS kennt weniger Typen als ArcGIS Pro: WMS, WMTS
 # und XYZ sind Rasterlayer, WFS ist ein Vektorlayer. ``group``: in der
@@ -52,6 +52,11 @@ class Snapshot:
     layout_missing: bool = False  # Layout-Fenster: kein Layout gezeigt (Bericht ohne gewählten Abschnitt)
     layout_pages: int = 0        # Layout-Fenster: Zahl der Seiten des gezeigten Layouts
     georef: bool = False         # Eine Sitzung „Georeferenzieren in der Karte“ läuft
+    table_active: bool = False   # Eine Attributtabelle ist die zuletzt aktive (nicht Karte oder Layerliste)
+    several_layers: bool = False  # In der Layerliste sind mehrere Layer gewählt
+    map_tabs: bool = False       # Kartenreiter laufen, QGIS zeigt die Karte (nicht klassisch, Mittelteil bekannt)
+    map_tab_themed: bool = False  # Der aktive Kartenreiter hat ein Kartenthema
+    map_tab_unsaved: bool = False  # Der aktive Kartenreiter weicht von seinem Thema ab oder hat noch keins
 
     def __post_init__(self):
         if self.layer_kind is not None and self.layer_kind not in LAYER_KINDS:
@@ -112,6 +117,9 @@ CONDITIONS = {
     "active_layer_can_rename_fields": (
         ("field_caps",), lambda s: "rename" in s.field_caps,
         tr("Fields of the active layer can be renamed.")),
+    "single_layer": (
+        ("several_layers",), lambda s: not s.several_layers,
+        tr("Not more than one layer is selected in the Layers panel.")),
     "label_classes_on": (
         ("label_classes",), lambda s: s.label_classes,
         tr("The active layer labels by class (rule-based labeling).")),
@@ -145,12 +153,24 @@ CONDITIONS = {
     "georef_session": (
         ("georef",), lambda s: s.georef,
         tr("A georeferencing session is running in the map.")),
+    "table_active": (
+        ("table_active",), lambda s: s.table_active,
+        tr("An attribute table was used last (not the map or the Layers panel).")),
     "layout_is_print": (
         ("layout_report",), lambda s: not s.layout_report,
         tr("The layout window shows a print layout.")),
     "layout_shown": (
         ("layout_missing",), lambda s: not s.layout_missing,
         tr("The layout window shows a layout (in a report: a section is selected).")),
+    "map_tabs_available": (
+        ("map_tabs",), lambda s: s.map_tabs,
+        tr("Map tabs are available and QGIS shows the map, not its welcome page.")),
+    "map_tab_themed": (
+        ("map_tab_themed",), lambda s: s.map_tab_themed,
+        tr("The active map tab has a map theme.")),
+    "map_tab_unsaved": (
+        ("map_tab_unsaved",), lambda s: s.map_tab_unsaved,
+        tr("The active map tab differs from its map theme or has no map theme yet.")),
     "layout_several_pages": (
         ("layout_missing", "layout_pages"), lambda s: not s.layout_missing and s.layout_pages >= 2,
         tr("The layout shown has more than one page.")),

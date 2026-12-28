@@ -29,7 +29,7 @@ from qgis.PyQt import sip
 from qgis.PyQt.QtCore import QTimer
 
 from ..core.conditions import Snapshot
-from .signals import SignalHub
+from ..kit.signals import SignalHub
 
 # Signale eines gewählten Elements, nach denen die Steuerelemente neu lesen
 ITEM_SIGNALS = ("sizePositionChanged", "rotationChanged", "frameChanged", "backgroundColorChanged",

@@ -22,14 +22,18 @@ from qgis.PyQt.QtGui import QIcon, QPainter
 from qgis.PyQt.QtWidgets import (QCheckBox, QComboBox, QFontComboBox, QHBoxLayout, QLabel,
                                  QSizePolicy, QSlider, QWidget)
 
-from ...qgis_integration import (builtin_commands, compare, custom_commands, georef_session, kontext_ops, layer_ops,
-                                 raster_ops, signals, snapping_ops, symbol_ops)
-from .. import georef_panel, icons, theme
+from ...qgis_integration import (builtin_commands, custom_commands, kontext_ops, layer_ops, raster_ops, snapping_ops,
+                                 symbol_ops)
+from ...features.georef import compare, session as georef_session
+from ...kit import signals
+from ...features.georef import panel as georef_panel
+from .. import icons
+from ...kit import theme
 from . import fit
 from ..html_text import escape
 from ..qt_compat import font_style_string, font_styles
-from ...core import georef
-from ...core.i18n import tr
+from ...features.georef import core as georef
+from ...kit.i18n import tr
 
 EDITOR_WIDTHS = {"scale": 110, "opacity": 200, "blend": 120, "font": 140, "size": 52,
                  "style": 90, "color": 36, "class": 120, "field": 150, "number": 72,
@@ -1151,6 +1155,9 @@ CONTROLS = {
 
 def control_widget(command, size, ctx, parent):
     """Widget eines Steuerelements oder None, wenn es nicht registriert ist."""
+    if command.source.type == "extension" and command.source.get("field"):
+        from .plugin_fields import mirror_widget     # Spiegel eines Felds aus einer Plugin-Leiste
+        return mirror_widget(command, size, ctx, parent)
     cid = command.source.get("id") if command.source.type == "custom" else None
     if not cid or custom_commands.kind_of(cid) != "control":
         return None

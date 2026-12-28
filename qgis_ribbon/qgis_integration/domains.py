@@ -23,7 +23,7 @@ from qgis.core import (QgsAbstractDatabaseProviderConnection, QgsCodedFieldDomai
 from qgis.PyQt.QtCore import QMetaType
 
 from ..core.domains import Domain, range_config, value_map_config
-from ..core.i18n import tr
+from ..kit.i18n import tr
 
 PROJECT_SCOPE = "qgis_ribbon"
 PROJECT_KEY = "domaenen"

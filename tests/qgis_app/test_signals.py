@@ -6,7 +6,7 @@ from functools import partial
 from qgis.PyQt import sip
 from qgis.PyQt.QtWidgets import QAction, QMainWindow, QMenu, QToolBar
 
-from qgis_ribbon.qgis_integration.signals import SignalHub, keep_foreign_wrappers, keep_wrappers_from, kept_wrappers
+from qgis_ribbon.kit.signals import SignalHub, keep_foreign_wrappers, keep_wrappers_from, kept_wrappers
 
 
 def test_disconnect_all_separates_live_senders():
@@ -159,3 +159,39 @@ def test_keep_wrappers_from_skips_types_without_hash():
     rest = Rest()
     rest.proxy = _Proxy()
     assert keep_wrappers_from([rest]) >= 0
+
+
+def test_prune_forgets_deleted_senders():
+    from qgis.PyQt import sip
+    from qgis.PyQt.QtWidgets import QAction
+
+    from qgis_ribbon.kit.signals import SignalHub
+    hub = SignalHub()
+    keep, gone = QAction(None), QAction(None)
+    hub.connect(keep, "changed", lambda: None)
+    hub.connect(gone, "changed", lambda: None)
+    sip.delete(gone)
+    hub.prune()
+    assert len(hub) == 1
+    hub.disconnect_all()
+
+
+def test_disconnect_one_connection():
+    from qgis.PyQt.QtWidgets import QAction
+
+    from qgis_ribbon.kit.signals import SignalHub
+    hub = SignalHub()
+    act = QAction(None)
+    calls = []
+
+    def slot():
+        calls.append(1)
+    hub.connect(act, "changed", slot)
+    hub.connect(act, "changed", slot)
+    hub.disconnect(act, "changed", slot)
+    assert len(hub) == 1
+    act.setText("x")
+    assert calls == [1]
+    hub.disconnect(act, "changed", slot)
+    hub.disconnect(act, "changed", slot)            # unbekannt: nichts passiert
+    assert len(hub) == 0

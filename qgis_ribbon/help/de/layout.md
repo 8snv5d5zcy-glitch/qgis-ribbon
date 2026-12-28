@@ -66,7 +66,7 @@ Die Tabs Layout, Einfügen und die Tabs für das gewählte Element arbeiten mit 
 
 ## Anpassen
 
-Rechtsklick, Menü ▾ und Editor funktionieren wie im Hauptfenster, siehe [Ribbon anpassen](customize.md). Tabs, Gruppen, Schnellzugriff und Kürzel gelten getrennt je Fensterart: Der Editor im Layout-Fenster ändert nur das Layout-Fenster. Eine gespeicherte **Anordnung** und eine exportierte Datei enthalten dagegen beide Fenster.
+Rechtsklick, Menü ▾, Einstellungen und Editor funktionieren wie im Hauptfenster, siehe [Ribbon anpassen](customize.md). Tabs, Gruppen, Schnellzugriff und Kürzel gelten getrennt je Fensterart: Der Editor im Layout-Fenster ändert nur das Layout-Fenster. Eine gespeicherte **Anordnung** und eine exportierte Datei enthalten dagegen beide Fenster.
 
 ## Was für beide Fenster gilt
 
@@ -74,6 +74,6 @@ Rechtsklick, Menü ▾ und Editor funktionieren wie im Hauptfenster, siehe [Ribb
 
 ## Ribbon im Layout-Fenster abschalten
 
-Im Menü ▾ der Schnellzugriffsleiste oder im Rechtsklick-Menü steht **Ribbon im Layout-Fenster**. Ist es aus, zeigt das Layout-Fenster die Leisten von QGIS, das Hauptfenster behält sein Ribbon. Der Schalter wirkt sofort, auch bei offenen Fenstern.
+Auf der Seite **Allgemein** der Ribbon-Einstellungen steht **Ribbon im Layout-Fenster**. Ist es aus, zeigt das Layout-Fenster die Leisten von QGIS, das Hauptfenster behält sein Ribbon. Der Schalter wirkt sofort, auch bei offenen Fenstern.
 
 Eigene Werkzeugleisten von Plugins bleiben im Layout-Fenster sichtbar, als zweite Zeile unter dem Ribbon.

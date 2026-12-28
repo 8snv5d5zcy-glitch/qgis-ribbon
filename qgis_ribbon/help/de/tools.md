@@ -30,3 +30,13 @@ Probleme wie Werte, die nicht zum Feldtyp passen, stehen unter der Liste; Speich
 | Maßstabsbereich, Deckkraft, Mischmodus | Vektorlayer › Darstellung | Einstellungen des aktiven Layers |
 | Steuerelemente der Beschriftung | Vektorlayer › Beschriftung | Feld, Schrift, Größe, Farbe und Platzierung der Beschriftung |
 | Helligkeit, Kontrast, Gamma, Kanalkombination | Rasterlayer › Darstellung | Anzeige des aktiven Rasters |
+
+## Navigation in der Attributtabelle
+
+In jeder Attributtabelle, als Fenster oder angedockt:
+
+- **Alt+↓** und **Alt+↑** wechseln zur nächsten oder vorigen Zeile, wählen das Objekt aus, zoomen hin und lassen es kurz aufblinken. Liegt der Fokus auf Karte oder Layerliste, gilt das für die zuletzt benutzte Tabelle.
+- Ein **Doppelklick auf die Zeilennummer** zoomt ebenso zum Objekt.
+- Eine Zelle wird erst nach **Doppelklick** oder **F2** bearbeitet, nicht schon beim ersten Klick. So wird kein Wert aus Versehen überschrieben.
+
+Alles ist von Anfang an eingeschaltet. Die Seite **Attributtabelle** der Ribbon-Einstellungen schaltet jeden Teil einzeln ab und stellt den Zoom ein: **Rand je Seite** (in Prozent der Objektgröße), **Mindestmaßstab** (nie näher heran, wichtig für Punkte) oder ein **fester Maßstab** (Objekt immer mittig in diesem Maßstab). Abgeschaltet verhält sich die Tabelle wie in QGIS gewohnt.

@@ -36,8 +36,8 @@ MODULES = (
 )
 # Namen, die der Vergleich nennt, die aber geprüft und richtig sind (Name: Begründung)
 GEPRUEFT = {
-    "associatedWidgets": "action_widgets in ui/qt_compat und qgis_integration/qt_compat, Ausweichweg für Qt5",
-    "paletteChanged": "ui/theme.py, unter Qt6 Ereignisfilter statt Signal",
+    "associatedWidgets": "action_widgets in ui/qt_compat und kit/qt_compat, Ausweichweg für Qt5",
+    "paletteChanged": "kit/theme.py, unter Qt6 Ereignisfilter statt Signal",
 }
 # Umgebung der aufrufenden QGIS-Version darf nicht in die andere durchschlagen
 FREMD = ("PYTHONPATH", "PYTHONHOME", "QGIS_PREFIX_PATH", "OSGEO4W_ROOT", "GDAL_DATA", "GDAL_DRIVER_PATH",

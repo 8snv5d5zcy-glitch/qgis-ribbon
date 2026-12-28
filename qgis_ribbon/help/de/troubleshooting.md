@@ -16,7 +16,7 @@ In Projekten wird nichts gespeichert. Nur Domänen von Layern ohne passende Date
 | Tabs, Gruppen und Schnellzugriff im Editor | **Standard wiederherstellen** im Editor (rückgängig machbar) |
 | eine einzelne Gruppe | Menü ⋯ der Gruppe im Editor |
 | nur Schnellzugriff | **Standard wiederherstellen** im Menü ▾ |
-| nur Kürzel | **Alle zurücksetzen** in Kürzel anpassen |
+| nur Kürzel | **Alle zurücksetzen** auf der Seite Tastatur der Ribbon-Einstellungen |
 | alles | die Gruppe `qgis_ribbon` in **Einstellungen › Optionen › Erweitert** (Editor für erweiterte Einstellungen) löschen und QGIS neu starten |
 
 Wer die eigene Anordnung später zurückhaben möchte, sichert sie vorher mit **Anordnungen › Exportieren …**.
@@ -27,7 +27,7 @@ Wer die eigene Anordnung später zurückhaben möchte, sichert sie vorher mit **
 Die klassische QGIS-Oberfläche ist aktiv. **Ansicht › Ribbon-Oberfläche** wählen.
 
 **Die Menüleiste von QGIS fehlt.**
-Sie ist ausgeblendet. Im Menü ▾ **QGIS-Menüleiste ausblenden** erneut wählen. Bis dahin sind die Menüs über den Knopf **☰** links in der Kopfzeile erreichbar, siehe [Darstellung](appearance.md).
+Sie ist ausgeblendet. In den Ribbon-Einstellungen (Seite Allgemein) **QGIS-Menüleiste ausblenden** abwählen. Bis dahin sind die Menüs über den Knopf **☰** links in der Kopfzeile erreichbar, siehe [Darstellung](appearance.md).
 
 **Ein Befehl ist ausgegraut.**
 Er braucht einen passenden aktiven Layer (zum Beispiel einen Vektorlayer oder einen Layer im Bearbeitungsmodus) oder eine Auswahl. Der Tooltip nennt den Grund. Befehle nicht geladener Plugins und gelöschter Skripte blendet der Ribbon aus.

@@ -65,6 +65,23 @@ def test_check_runtime_section():
     assert "laufzeit: script" in errors and "'fehlt'" in errors
     assert "'Mein Anbieter'" in errors
 
+
+def test_qgis_icons_of_the_layer_panel(shipped):
+    """Leiste des Layer-Bedienfelds: QGIS-Theme-Icon -> Motiv; das Auge ist auch „Kartenthema“."""
+    for path in ("/propertyicons/symbology.svg", "/mActionAddGroup.svg", "/mActionShowAllLayers.svg",
+                 "/mActionFilter2.svg", "/mIconExpressionFilter.svg", "/mActionExpandTree.svg",
+                 "/mActionCollapseTree.svg", "/mActionRemoveLayer.svg"):
+        assert shipped.for_qgis_icon(path) in shipped.motifs, path
+    assert shipped.for_qgis_icon("/mActionShowAllLayers.svg") == shipped.for_command("kartenthema_galerie")
+    assert shipped.for_qgis_icon("/mActionUnbekannt.svg") is None
+
+
+def test_check_qgis_section():
+    good = {"motive": {"gut": {"k": ['<path d="M0 0h1"/>']}}}
+    assert icons.check(dict(good, qgis={"/mActionAddGroup.svg": "gut"})) == []
+    errors = "\n".join(icons.check(dict(good, qgis={"mActionAddGroup": "gut", "/x.svg": "fehlt"})))
+    assert "'mActionAddGroup'" in errors and "'fehlt'" in errors
+
 def test_svg_has_colors_only_from_arguments(shipped):
     motif = shipped.motifs[shipped.for_command("puffer")]
     text = icons.svg(motif, "#111111", "#222222", "#333333")

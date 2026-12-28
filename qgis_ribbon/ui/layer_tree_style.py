@@ -24,9 +24,12 @@ Stil; der Stil bleibt dabei erhalten.
 
 Projekt laden: Jeder Aufruf des Stils geht durch Python. Während QGIS ein
 Projekt liest, zeichnet es die wachsende Layerliste immer wieder neu; mit dem
-Stil dauerte das Laden in QGIS 4 rund 13 % länger. ``LayerTreeRadios`` nimmt
-den Stil deshalb beim ersten ``layerLoaded`` des Projekts zurück und legt ihn
-bei ``readProject`` wieder an. Das meiste Zeichnen kommt nach dem letzten
+Stil dauerte das Laden in QGIS 4 rund 13 % länger. ``LayerTreeRadios`` setzt
+deshalb beim ersten ``layerLoaded`` des Projekts den bisherigen Stil wieder ein
+und legt den eigenen bei ``readProject`` wieder an. Der eigene Stil bleibt dabei
+am Leben (erst ``restore`` gibt ihn frei): Ein langes Laden lässt die
+Ereignisschleife laufen, ein freigegebener Stil könnte dann noch von Qt
+benutzt werden (Bugliste Nr. 8). Das meiste Zeichnen kommt nach dem letzten
 Layer (Layerliste aufbauen, rund 1.400 Einträge bei 70 Layern). Bricht das
 Lesen danach ab, kommt der Stil mit dem nächsten ``cleared`` zurück.
 
@@ -234,14 +237,33 @@ class LayerTreeRadios(object):
             self.suspend()
 
     def suspend(self):
-        if self.style is not None:
-            self.restore()
-            self.suspended = True
+        # Nur den bisherigen Stil wieder einsetzen, den eigenen aber behalten (Bugliste Nr. 8):
+        # Läuft die Ereignisschleife während eines langen Ladens, darf kein Stil freigegeben
+        # werden, auf den Qts Stylesheet-Hülle oder ein offenes Menü noch zeigen kann.
+        if self.style is None or self.suspended:
+            return
+        try:
+            self.view.setStyle(self.previous if self.had_own else None)
+            self.view.viewport().update()
+        except RuntimeError:
+            return
+        # Vom Baum lösen (own_style sucht unter den Kindern), Python hält ihn am Leben
+        self.style.setParent(None)
+        self.suspended = True
 
     def resume(self, *_args):
-        if self.suspended:
-            self.suspended = False
+        if not self.suspended:
+            return
+        self.suspended = False
+        if self.style is None:
             self.install()
+            return
+        try:
+            self.style.setParent(self.view)
+            self.view.setStyle(self.style)
+        except RuntimeError:
+            return
+        self.update()
 
     def _watch_menu(self, menu):
         # Das Menü entsteht bei jedem Öffnen neu und stirbt danach; die Verbindung mit ihm
@@ -256,11 +278,13 @@ class LayerTreeRadios(object):
     def restore(self):
         if self.style is None:
             return
-        try:
-            self.view.setStyle(self.previous if self.had_own else None)
-            self.view.viewport().update()
-        except RuntimeError:
-            pass   # Ansicht schon gelöscht (Beenden)
+        if not self.suspended:
+            try:
+                self.view.setStyle(self.previous if self.had_own else None)
+                self.view.viewport().update()
+            except RuntimeError:
+                pass   # Ansicht schon gelöscht (Beenden)
+        self.suspended = False
         # Erst nach der Ereignisschleife freigeben: Qts Stylesheet-Hülle des alten Stils
         # wird verzögert abgebaut und darf bis dahin noch auf ihn zeigen.
         retired = self.style

@@ -1006,6 +1006,11 @@ MOTIFS.update({
     "karte_von_hauptkarte": badge(MAP, IN_ARROW),
     "karte_auf_hauptkarte": badge(MAP, OUT_ARROW),
     "karte_thema": badge(MAP, EYE_SMALL),
+    "karte_thema_speichern": add(shrink(DISK), EYE_SMALL),
+    "karte_thema_neu": add(shrink(EYE), PLUS),
+    "kartenreiter_neu": add(shrink(M(k=[P("M2.8 20.5h18.4"), P("M5 20.5V7a2 2 0 0 1 2-2h5a2 2 0 0 1 2 2v13.5")],
+                                     f=[P("M5 20.5V7a2 2 0 0 1 2-2h5a2 2 0 0 1 2 2v13.5z")])), PLUS),
+    "als_kartenansicht": badge(WINDOW, EYE_SMALL),
     "karte_layer_sperren": add(shrink(LAYERS), M(a=[R(15, 17.5, 7, 5, 1), P("M16.5 17.5v-1.5a2 2 0 0 1 4 0v1.5")])),
     "karte_stile_sperren": add(shrink(M(k=[C(12, 12, 8.5)], a=[C(8.5, 9.5, 1.2), C(13, 7.8, 1.2), C(16, 11.5, 1.2)])),
                                M(a=[R(15, 17.5, 7, 5, 1), P("M16.5 17.5v-1.5a2 2 0 0 1 4 0v1.5")])),
@@ -1034,6 +1039,9 @@ COMMANDS.update({
     "item_karte_massstab": "karte_massstab", "item_karte_drehung": "drehung",
     "item_karte_von_hauptkarte": "karte_von_hauptkarte", "item_karte_auf_hauptkarte": "karte_auf_hauptkarte",
     "item_karte_lesezeichen": "lesezeichen", "item_karte_thema": "karte_thema",
+    "kartenthema_galerie": "karte_thema", "kartenthema_speichern": "karte_thema_speichern",
+    "kartenthema_neu": "karte_thema_neu", "kartenthema_umbenennen": "umbenennen", "kartenthema_loeschen": "loeschen",
+    "kartenreiter_neu": "kartenreiter_neu", "als_kartenansicht": "als_kartenansicht",
     "item_karte_layer_sperren": "karte_layer_sperren", "item_karte_stile_sperren": "karte_stile_sperren",
     "item_karte_aktualisieren": "aktualisieren", "item_karte_gitter": "dekoration_gitter",
     "item_text_inhalt": "text_inhalt", "item_text_dynamisch": "ausdruck", "item_text_schrift": "schriftart",
@@ -1059,6 +1067,10 @@ MOTIFS.update({
                                a=[P("M4 19l3-8.5M20 6h-6.5"), C(7, 10.5, 1.3), C(13.5, 6, 1.3), R(2.5, 17.5, 3, 3, .6), R(18.5, 4.5, 3, 3, .6)]),
     "digitalisieren_nurbs": M(k=[P("M4 18c2.5-8 5-11 8-6s5.5 2 8-6")],
                               a=[R(2.5, 16.5, 3, 3, .6), R(7, 5.5, 3, 3, .6), R(14, 15.5, 3, 3, .6), R(18.5, 4.5, 3, 3, .6)]),
+    "digitalisieren_kurve": M(k=[P("M4 18A9 9 0 0 1 20 18")],
+                              a=[R(2.5, 16.5, 3, 3, .6), R(10.5, 7.5, 3, 3, .6), R(18.5, 16.5, 3, 3, .6)]),
+    "digitalisieren_laufend": M(k=[P("M3.5 17c2-4 3.5-4 5 0s3.5 4 5 0 3.5-9 7-11")], a=PEN["a"]),
+    "digitalisieren_form": M(k=[C(8.5, 9, 5)], a=[R(11.5, 11.5, 9, 9, 1)]),
     "fasen_runden": M(k=[P("M4 3.5V14a6.5 6.5 0 0 0 6.5 6.5h10")], a=[P("M4 14l6.5 6.5", DASH)]),
     "objekte_als_array": M(k=[R(3, 15, 5, 5, 1), R(9.5, 9.5, 5, 5, 1), R(16, 4, 5, 5, 1)], a=[P("M5.5 12.5L13 5")],
                            f=[R(3, 15, 5, 5, 1)]),
@@ -1074,6 +1086,8 @@ MOTIFS.update({
 COMMANDS.update({
     "digitalisieren_segment": "digitalisieren_segment", "digitalisieren_bezier": "digitalisieren_bezier",
     "digitalisieren_nurbs": "digitalisieren_nurbs", "fasen_runden": "fasen_runden",
+    "digitalisieren_kurve": "digitalisieren_kurve", "digitalisieren_laufend": "digitalisieren_laufend",
+    "digitalisieren_form": "digitalisieren_form",
     "objekte_als_array": "objekte_als_array", "hoehenprofile_verwalten": "hoehenprofile_verwalten",
     "annotationen_waehlen": "annotationen_waehlen", "netz_digitalisieren": "netz_digitalisieren",
     "netz_erzwingen": "netz_erzwingen", "netz_reindizieren": "netz_reindizieren",
@@ -1126,6 +1140,7 @@ COMMANDS.update({
     "georef_links": "drehen_links", "georef_rechts": "drehen_rechts",
     "georef_waagerecht": "spiegeln_waagerecht", "georef_senkrecht": "spiegeln_senkrecht",
     "georef_bild": "bild_zeigen", "georef_deckkraft": "deckkraft",
+    "georef_wischen": "wischen", "georef_flimmern": "flimmern",
     "georef_rueckgaengig": "rueckgaengig", "georef_wiederholen": "wiederholen", "georef_abbrechen": "bild_abbrechen",
     "georef_passpunkt": "passpunkt", "georef_tabelle": "passpunkte_tabelle",
     "georef_punkte_laden": "passpunkte_laden", "georef_punkte_speichern": "passpunkte_speichern",
@@ -1138,6 +1153,7 @@ MENUS = {
     "Analysewerkzeuge": "werkzeugkasten", "Editorwerkzeuge": "stuetzpunkte", "Textformat": "textformat",
     "Aus Tabelle": "punkte_aus_tabelle", "Kanalkombination": "kanaele", "Form": "auswahl_rechteck",
     "Knotenelement": "auswahl_polygon", "Einrasttyp": "einrasttyp_stuetzpunkt",
+    "Digitalisiertechnik": "digitalisieren_segment",
     "Skripte und Modelle": "skript_werkzeug",
 }
 
@@ -1211,12 +1227,81 @@ COMMANDS.update({
 })
 
 
+# Leiste über dem Layer-Bedienfeld: QGIS-Theme-Icon -> Motiv mit derselben Bildidee wie das QGIS-Icon.
+# Das Auge der Kartenthemen ist zugleich das Motiv „Kartenthema“ der Gruppe Kartenthemen.
+EYE_D = "M2.8 12s3.4-6.2 9.2-6.2 9.2 6.2 9.2 6.2-3.4 6.2-9.2 6.2S2.8 12 2.8 12z"
+TREE = M(k=[P("M4 4.5h8"), P("M6.5 7v11.5h3.5M6.5 12h3.5"), P("M13 12h7M13 18.5h7")])
+MINUS = M(a=[P("M14.5 18.5h8")])
+EXPRESSION_SMALL = M(a=[P("M15.6 14.6c-1.6 1.6-1.6 6.2 0 7.8M21.4 14.6c1.6 1.6 1.6 6.2 0 7.8"),
+                        P("M17 16.8l3 3.4M20 16.8l-3 3.4")])
+MOTIFS.update({
+    "kartenthemen": M(k=[P(EYE_D)], f=[P(EYE_D)], a=[C(12, 12, 3)]),
+    "baum_aufklappen": badge(TREE, PLUS),
+    "baum_zuklappen": badge(TREE, MINUS),
+    "filter_ausdruck": badge(FUNNEL, EXPRESSION_SMALL),
+})
+QGIS_ICONS = {
+    "/propertyicons/symbology.svg": "symbolisierung", "/mActionAddGroup.svg": "gruppe_neu",
+    "/mActionShowAllLayers.svg": "kartenthemen", "/mActionFilter2.svg": "filter",
+    "/mIconExpressionFilter.svg": "filter_ausdruck", "/mActionExpandTree.svg": "baum_aufklappen",
+    "/mActionCollapseTree.svg": "baum_zuklappen", "/mActionRemoveLayer.svg": "layer_entfernen",
+}
+COMMANDS.update({"kartenthema_galerie": "kartenthemen"})
+
+# Formwerkzeuge: Grundform als Kontur, geklickte Punkte als Stützpunkt-Quadrate wie bei den
+# Digitalisiertechniken, Hilfslinien gestrichelt im Akzent
+def _v(x, y):
+    return R(round(x - 1.5, 2), round(y - 1.5, 2), 3, 3, .6)
+
+
+HEXAGON = "M21 12l-4.5 7.8h-9L3 12l4.5-7.8h9z"
+SHAPES = {
+    "form_kreiskette": M(k=[P("M3 17A5.2 5.2 0 0 1 12 13.2A5.2 5.2 0 0 1 21 17")],
+                         a=[_v(3, 17), _v(12, 13.2), _v(21, 17)]),
+    "form_kreis_2_punkte": M(k=[C(12, 12, 8)], a=[P("M4 12h16", DASH), _v(4, 12), _v(20, 12)]),
+    "form_kreis_3_punkte": M(k=[C(12, 12, 8)], a=[_v(12, 4), _v(5.07, 16), _v(18.93, 16)]),
+    "form_kreis_3_tangenten": M(k=[C(12, 14.5, 5.5)], a=[P("M12 3.5L21.5 20h-19z")]),
+    "form_kreis_2_tangenten_punkt": M(k=[C(13.5, 10.5, 5.5)], a=[P("M3 16h18.5M8 2.5V21"), _v(17.4, 6.6)]),
+    "form_kreis_mittelpunkt": M(k=[C(12, 12, 8)], a=[P("M12 12l5.66-5.66", DASH), _v(12, 12), _v(17.66, 6.34)]),
+    "form_ellipse_mittelpunkt_2_punkte": M(k=[E(12, 12, 9, 5.5)], a=[_v(12, 12), _v(21, 12), _v(12, 6.5)]),
+    "form_ellipse_mittelpunkt_punkt": M(k=[E(12, 12, 9, 5.5)], a=[P("M12 12l9 5.5", DASH), _v(12, 12), _v(21, 17.5)]),
+    "form_ellipse_ausdehnung": M(k=[E(12, 12, 9, 5.5)], a=[R(3, 6.5, 18, 11, 0, DASH), _v(3, 6.5), _v(21, 17.5)]),
+    "form_ellipse_brennpunkte": M(k=[E(12, 12, 9, 5.5)], a=[P("M4.9 12L12 6.5l7.1 5.5", DASH), _v(4.9, 12),
+                                                              _v(19.1, 12), _v(12, 6.5)]),
+    "form_rechteck_mittelpunkt": M(k=[R(3, 5, 18, 14, 1)], a=[P("M12 12l9 7", DASH), _v(12, 12), _v(21, 19)]),
+    "form_rechteck_ausdehnung": M(k=[R(3, 5, 18, 14, 1)], a=[P("M3 5l18 14", DASH), _v(3, 5), _v(21, 19)]),
+    "form_rechteck_3_punkte_abstand": M(k=[P("M4 14.5l9-9 6.5 6.5-9 9z")], a=[_v(4, 14.5), _v(13, 5.5), _v(19.5, 12)]),
+    "form_rechteck_3_punkte_projiziert": M(k=[P("M4 14.5l9-9 6.5 6.5-9 9z")],
+                                           a=[P("M19.5 12l2 2", DASH), _v(4, 14.5), _v(13, 5.5), _v(21.5, 14)]),
+    "form_polygon_2_punkte": M(k=[P(HEXAGON)], a=[_v(7.5, 19.8), _v(16.5, 19.8)]),
+    "form_polygon_mittelpunkt_punkt": M(k=[P(HEXAGON)], a=[P("M12 12v7.8", DASH), _v(12, 12), _v(12, 19.8)]),
+    "form_polygon_mittelpunkt_ecke": M(k=[P(HEXAGON)], a=[P("M12 12h9", DASH), _v(12, 12), _v(21, 12)]),
+}
+MOTIFS.update(SHAPES)
+COMMANDS.update({name: name for name in SHAPES})
+MENUS.update({"Kreis": "form_kreis_2_punkte", "Ellipse": "form_ellipse_mittelpunkt_2_punkte",
+              "Rechteck": "form_rechteck_ausdehnung", "Regelmäßiges Polygon": "form_polygon_2_punkte"})
+
+
 def q(s):
     return "'" + s.replace("'", "''") + "'"
 
+# Kontext-Tab Attributtabelle: Aktionen des Tabellenfensters, Motive der gleichwertigen Befehle
+COMMANDS.update({"attr_bearbeiten": "bearbeiten", "attr_speichern": "layer_speichern",
+                 "attr_mehrfach": "attribute_aendern", "attr_neu_laden": "aktualisieren",
+                 "attr_ausdruck": "nach_attributen", "attr_alle": "alle_auswaehlen",
+                 "attr_umkehren": "auswahl_umkehren", "attr_aufheben": "auswahl_aufheben",
+                 "attr_nach_oben": "nach_oben", "attr_zoom": "zur_auswahl",
+                 "attr_verschieben": "zur_auswahl_verschieben", "attr_feldrechner": "feldrechner",
+                 "attr_feld_neu": "feld_hinzufuegen", "attr_feld_loeschen": "feld_loeschen",
+                 "attr_spalten": "spalten", "attr_formatierung": "textformat", "attr_formular": "formular",
+                 "attr_zeige_alle": "tabelle", "attr_zeige_gewaehlte": "tabelle_auswahl",
+                 "attr_zeige_sichtbare": "tabelle_sichtbar", "attr_zeige_bearbeitete": "tabelle_bearbeitet"})
+
 
 def write(path=OUT):
-    used = set(COMMANDS.values()) | set(MENUS.values()) | set(UI.values()) | set(RUNTIME.values())
+    used = (set(COMMANDS.values()) | set(MENUS.values()) | set(UI.values()) | set(RUNTIME.values())
+            | set(QGIS_ICONS.values()))
     unused = sorted(set(MOTIFS) - used)
     lines = ["# Icon-Set „Kontur“ – erzeugt von tools/kontur_icons.py, nicht von Hand ändern.",
              "# Rollen: f = Akzentfläche, k = Kontur, a = Akzentdetail (Raster 24 × 24).",
@@ -1228,7 +1313,8 @@ def write(path=OUT):
             if m[role]:
                 lines.append("    %s:" % role)
                 lines.extend("      - %s" % q(el) for el in m[role])
-    for title, mapping in (("befehle", COMMANDS), ("menues", MENUS), ("oberflaeche", UI), ("laufzeit", RUNTIME)):
+    for title, mapping in (("befehle", COMMANDS), ("menues", MENUS), ("oberflaeche", UI), ("laufzeit", RUNTIME),
+                           ("qgis", QGIS_ICONS)):
         lines.append("%s:" % title)
         for key in sorted(mapping):
             lines.append("  %s: %s" % (q(key) if not key.isidentifier() or not key.isascii() else key, mapping[key]))

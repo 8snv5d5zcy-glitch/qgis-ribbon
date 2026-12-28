@@ -16,6 +16,14 @@ entladen wird. Beim Speichern des Projekts lässt er den Arbeitslayer aus der Da
 
 Während eines Zuges mit einem Kartenwerkzeug zeigt ``GeorefPreview`` ein Bild des Layers an
 der neuen Stelle; die VRT wird erst beim Loslassen geschrieben (Zeichnen eines großen Bildes dauert zu lange).
+
+Strg+Ziehen wischt in Passpunkt, Verschieben und Skalieren das Bild zum Vergleich weg
+(``CtrlSwipe`` mit dem Vergleich des Tabs, ``compare.Comparison``); Drehen nutzt Strg für
+Schritte von 15° und wischt nicht.
+
+Die Leertaste schaltet während der Sitzung das Bild (``SpaceKey``, Ereignisfilter nur an der
+Karte); die Einstellung ``SPACE_KEY`` wählt Aus, Umschalten (Standard) oder Verbergen, solange
+gedrückt.
 """
 
 import os
@@ -24,16 +32,18 @@ import tempfile
 from collections import namedtuple
 
 from qgis.core import (Qgis, QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsMapRendererCustomPainterJob,
-                       QgsMapSettings, QgsPointLocator, QgsPointXY, QgsProject, QgsRasterLayer, QgsRectangle)
+                       QgsMapSettings, QgsPointLocator, QgsPointXY, QgsProject, QgsRasterLayer, QgsRectangle,
+                       QgsSettings)
 from qgis.gui import QgsMapCanvasItem, QgsMapTool, QgsSnapIndicator
 from qgis.PyQt import sip
-from qgis.PyQt.QtCore import QObject, QPointF, QRectF, Qt, pyqtSignal
-from qgis.PyQt.QtGui import QColor, QImage, QPainter, QPen, QTransform
+from qgis.PyQt.QtCore import QEvent, QObject, QPointF, QRectF, Qt, pyqtSignal
+from qgis.PyQt.QtGui import QColor, QCursor, QImage, QPainter, QPen, QTransform
 
-from ..core import georef
-from ..core.i18n import tr
-from . import georef_ops
-from .signals import SignalHub
+from . import core as georef
+from ...kit.i18n import tr
+from . import compare, ops as georef_ops
+from ...kit import lifetime
+from ...kit.signals import SignalHub
 
 LOG_TAG = "QGIS Ribbon"
 PROPERTY = "qgis_ribbon/georef"     # Kennzeichen des Arbeitslayers
@@ -44,6 +54,10 @@ GCP_STEP = "gcps_%d.vrt"            # höhere Ordnungen: VRT mit Passpunkten ...
 WARP_STEP = "warped_%d.vrt"         # ... und entzerrte VRT
 DROPPED_TAG = "qgis-ribbon-dropped"
 ROTATE_STEP = 15.0                  # Grad, Drehen mit Strg
+SPACE_KEY = "qgis_ribbon/georef/leertaste"
+SPACE_OFF, SPACE_TOGGLE, SPACE_HOLD = "aus", "umschalten", "halten"
+SPACE_MODES = (SPACE_OFF, SPACE_TOGGLE, SPACE_HOLD)
+SPACE_MOVE = 4                      # Bildpunkte: weiter bewegt = QGIS-Verschieben, kein Umschalten
 
 State = namedtuple("State", "gt points method")
 
@@ -126,6 +140,7 @@ class GeorefSession(QObject):
         project.layerTreeRoot().insertLayer(0, layer)
         self.layer = layer
         self.layer_id = layer.id()
+        georef_ops.show_vrt(layer, self.vrt)    # schon gedreht georeferenziert: ohne schwarzes Rechteck
         # Originallayer für die Dauer ausblenden (und sich merken, ob er zu sehen war)
         self.original_id = original.id() if original is not None else None
         self._original_visible = None
@@ -192,6 +207,7 @@ class GeorefSession(QObject):
                 georef_ops.create_warped_vrt(self.source, gcp, warped, self.points, used, self.crs_wkt,
                                              size=(self.width, self.height))
                 georef_ops.reload_layer(self.layer, warped)
+                georef_ops.show_alpha(self.layer)
                 self._warped = [gcp, warped]
             georef_ops.remove_files(old)
         self.changed.emit()
@@ -366,9 +382,11 @@ class GeorefManager(QObject):
     changed = pyqtSignal()      # Sitzung begonnen, geändert oder beendet
     started = pyqtSignal()
 
-    def __init__(self, iface):
+    def __init__(self, iface, settings=None):
         QObject.__init__(self)
         self.iface = iface
+        self.settings = settings    # QgsSettings (None: die von QGIS)
+        self.space = None           # SpaceKey an der Karte, solange eine Sitzung läuft
         self.session = None
         self.markers = None         # Passpunkte in der Karte (GcpMarkers), solange eine Sitzung läuft
         self.tasks = []             # laufende Entzerrungen (festhalten bis fertig)
@@ -391,6 +409,7 @@ class GeorefManager(QObject):
         session.changed.connect(self.changed)
         self.markers = GcpMarkers(self.iface.mapCanvas(), self)
         session.changed.connect(self.markers.update)
+        self.space = SpaceKey(self.iface.mapCanvas(), self)
         if hasattr(self.iface, "setActiveLayer"):
             self.iface.setActiveLayer(session.layer)
         self.started.emit()
@@ -402,6 +421,9 @@ class GeorefManager(QObject):
         session, self.session = self.session, None
         if session is None:
             return
+        if self.space is not None:
+            self.space.remove()
+            self.space = None
         left = session.end()
         session.changed.disconnect(self.changed)
         if self.markers is not None:
@@ -410,7 +432,7 @@ class GeorefManager(QObject):
             if scene is not None:
                 scene.removeItem(self.markers)
             self.markers = None
-        session.deleteLater()
+        lifetime.dispose(session)
         if left:
             self.iface.messageBar().pushMessage(
                 LOG_TAG, tr("Temporary files of the georeferencing could not be removed: %s") % ", ".join(left),
@@ -601,6 +623,11 @@ def layer_image(canvas, layer):
     size = settings.deviceOutputSize() if hasattr(settings, "deviceOutputSize") else settings.outputSize()
     image = QImage(size, QImage.Format.Format_ARGB32_Premultiplied)
     image.setDevicePixelRatio(settings.devicePixelRatio())
+    # Auflösung des Bildes wie die der Karte, wie QGIS selbst (QgsMapRendererSequentialJob): Entwicklungsstände
+    # von QGIS prüfen das in preparePainter und brechen sonst ab (QGIS 4.5-Master, Absturzkatalog A11)
+    dots = int(1000 * settings.outputDpi() / 25.4)
+    image.setDotsPerMeterX(dots)
+    image.setDotsPerMeterY(dots)
     image.fill(Qt.GlobalColor.transparent)
     painter = QPainter(image)
     job = QgsMapRendererCustomPainterJob(settings, painter)
@@ -682,16 +709,98 @@ def dragged(mode, gt, size, start, current, modifiers):
     return georef.rotate(gt, georef.drag_angle((cx, cy), start, current, step), cx, cy)
 
 
-class GeorefTool(QgsMapTool):
-    """Verschieben, Skalieren oder Drehen des Arbeitslayers durch Ziehen; Esc bricht den Zug ab."""
+def _ctrl(modifiers):
+    return bool(modifiers & Qt.KeyboardModifier.ControlModifier)
 
-    def __init__(self, canvas, manager, mode):
+
+class CtrlSwipe(object):
+    """Strg+Ziehen in einem Kartenwerkzeug: Bild zum Vergleich wegwischen, statt zu klicken.
+
+    Mischklasse für ``QgsMapTool``. ``comparison`` ist der Vergleich mit dem Arbeitslayer als
+    Ziel (None: kein Wischen). Schon der Druck auf Strg rendert das Bild der Karte ohne den
+    Arbeitslayer vor, damit beim Ziehen sofort etwas zu sehen ist; das geht nur, wenn die Karte
+    den Fokus hat (sonst kommt die Taste nicht beim Werkzeug an), dann rendert der Klick.
+    Loslassen der Maustaste beendet das Wischen; der nächste Klick wirkt wieder normal.
+    """
+
+    def _init_swipe(self, comparison, cursor):
+        self.comparison = comparison
+        self.swipe = compare.SwipeDrag(comparison) if comparison is not None else None
+        self._cursor = cursor
+        self._ready = False     # Vergleichsbild vorgerendert (Strg gedrückt oder Wischzug)
+
+    def _swipe_ready(self, on):
+        if self.swipe is None or on == self._ready:
+            return
+        if on and self.comparison.flickering:
+            return              # Flimmern läuft: das bleibt, Strg+Ziehen wischt dann nicht
+        self._ready = on
+        self.comparison.set_swipe(on)
+
+    def swiping(self):
+        return self.swipe is not None and self.swipe.active()
+
+    def swipe_press(self, event):
+        """Strg + linke Maustaste: Wischzug beginnen. True, wenn das Ereignis damit erledigt ist."""
+        if (self.swipe is None or event.button() != Qt.MouseButton.LeftButton or not _ctrl(event.modifiers())
+                or self.manager.session is None):
+            return False
+        self._swipe_ready(True)
+        if not self._ready:
+            return False
+        self.swipe.press(event)
+        self.setCursor(Qt.CursorShape.SizeAllCursor)
+        return True
+
+    def swipe_move(self, event):
+        if self.swiping():
+            self.swipe.move(event)
+            return True
+        if self._ready and not _ctrl(event.modifiers()):
+            self._swipe_ready(False)    # Strg losgelassen, ohne dass die Karte es mitbekam
+        return False
+
+    def swipe_release(self, event):
+        if not self.swiping() or event.button() != Qt.MouseButton.LeftButton:
+            return False
+        self._end_swipe(keep_ready=_ctrl(event.modifiers()))
+        return True
+
+    def swipe_key(self, event, pressed):
+        if event.key() != Qt.Key.Key_Control or event.isAutoRepeat() or self.manager.session is None:
+            return
+        if pressed:
+            self._swipe_ready(True)
+        elif not self.swiping():
+            self._swipe_ready(False)
+
+    def _end_swipe(self, keep_ready=False):
+        if self.swipe is not None:
+            self.swipe.stop()
+            self.setCursor(self._cursor)
+        if not keep_ready:
+            self._swipe_ready(False)
+
+    def keyReleaseEvent(self, event):  # noqa: N802 (Qt)
+        self.swipe_key(event, False)
+        event.ignore()
+
+
+class GeorefTool(CtrlSwipe, QgsMapTool):
+    """Verschieben, Skalieren oder Drehen des Arbeitslayers durch Ziehen; Esc bricht den Zug ab.
+
+    In Verschieben und Skalieren wischt Strg+Ziehen das Bild weg (``CtrlSwipe``); Drehen nutzt
+    Strg für Schritte von 15°.
+    """
+
+    def __init__(self, canvas, manager, mode, comparison=None):
         QgsMapTool.__init__(self, canvas)
         self.manager = manager
         self.mode = mode
         self.preview = None
         self._drag = None       # (Sitzung, Lage vorher, Start, Deckkraft vorher)
         self.setCursor(_CURSORS[mode])
+        self._init_swipe(comparison if mode != ROTATE else None, _CURSORS[mode])
 
     def _session(self):
         session = self.manager.session
@@ -699,7 +808,9 @@ class GeorefTool(QgsMapTool):
 
     def canvasPressEvent(self, event):
         session = self._session()
-        if event.button() != Qt.MouseButton.LeftButton or session is None:
+        if event.button() != Qt.MouseButton.LeftButton or session is None or self._drag is not None:
+            return
+        if self.swipe_press(event):
             return
         layer = session.layer
         canvas = self.canvas()
@@ -724,7 +835,7 @@ class GeorefTool(QgsMapTool):
                        event.modifiers())
 
     def canvasMoveEvent(self, event):
-        if self._drag is None:
+        if self.swipe_move(event) or self._drag is None:
             return
         try:
             new = self._current(event)
@@ -734,7 +845,7 @@ class GeorefTool(QgsMapTool):
         self.preview.set_transform(screen_transform(self.canvas().mapSettings().mapToPixel(), change))
 
     def canvasReleaseEvent(self, event):
-        if self._drag is None or event.button() != Qt.MouseButton.LeftButton:
+        if self.swipe_release(event) or self._drag is None or event.button() != Qt.MouseButton.LeftButton:
             return
         try:
             new = self._current(event)
@@ -750,6 +861,7 @@ class GeorefTool(QgsMapTool):
             self._finish()
             event.accept()
         else:
+            self.swipe_key(event, True)
             event.ignore()
 
     def _on_key(self, event):
@@ -774,11 +886,13 @@ class GeorefTool(QgsMapTool):
 
     def deactivate(self):
         self._finish()
+        self._end_swipe()
         QgsMapTool.deactivate(self)
 
     def close(self):
         """Vorschau entfernen (vor dem Löschen des Werkzeugs)."""
         self._finish()
+        self._end_swipe()
         if self.preview is not None:
             self.canvas().scene().removeItem(self.preview)
             self.preview = None
@@ -857,18 +971,20 @@ class GcpMarkers(QgsMapCanvasItem):
         painter.restore()
 
 
-class GcpTool(QgsMapTool):
+class GcpTool(CtrlSwipe, QgsMapTool):
     """Passpunkt hinzufügen: erster Klick auf das Bild, zweiter auf das Ziel (mit Einrasten).
 
-    Rechtsklick oder Esc bricht einen halben Punkt ab.
+    Rechtsklick oder Esc bricht einen halben Punkt ab. Strg+Ziehen wischt das Bild weg, um das
+    Ziel in der Karte zu sehen; ein halber Punkt bleibt dabei stehen.
     """
 
-    def __init__(self, canvas, manager):
+    def __init__(self, canvas, manager, comparison=None):
         QgsMapTool.__init__(self, canvas)
         self.manager = manager
         self.markers = None
         self.indicator = QgsSnapIndicator(canvas)
         self.setCursor(Qt.CursorShape.CrossCursor)
+        self._init_swipe(comparison, Qt.CursorShape.CrossCursor)
 
     def _session(self):
         session = self.manager.session
@@ -882,6 +998,9 @@ class GcpTool(QgsMapTool):
         return markers.pending if markers is not None else None
 
     def canvasMoveEvent(self, event):
+        if self.swipe_move(event):
+            self.indicator.setMatch(QgsPointLocator.Match())    # Einrasten pausiert beim Wischen
+            return
         markers = self._markers()
         if markers is None or markers.pending is None:
             self.indicator.setMatch(QgsPointLocator.Match())
@@ -896,10 +1015,12 @@ class GcpTool(QgsMapTool):
         markers = self._markers()
         if session is None or markers is None:
             return
+        if self.swiping():
+            return
         if event.button() == Qt.MouseButton.RightButton:
             self.cancel()
             return
-        if event.button() != Qt.MouseButton.LeftButton:
+        if event.button() != Qt.MouseButton.LeftButton or self.swipe_press(event):
             return
         if markers.pending is None:
             point = event.mapPoint()
@@ -920,11 +1041,15 @@ class GcpTool(QgsMapTool):
         self.indicator.setMatch(QgsPointLocator.Match())
         session.add_point(col, row, target.x(), target.y())
 
+    def canvasReleaseEvent(self, event):  # noqa: N802 (Qt)
+        self.swipe_release(event)
+
     def keyPressEvent(self, event):
         if event.key() == Qt.Key.Key_Escape and self.pending() is not None:
             self.cancel()
             event.accept()
         else:
+            self.swipe_key(event, True)
             event.ignore()
 
     def cancel(self):
@@ -936,10 +1061,95 @@ class GcpTool(QgsMapTool):
 
     def deactivate(self):
         self.cancel()
+        self._end_swipe()
         QgsMapTool.deactivate(self)
 
     def close(self):
         self.cancel()
+        self._end_swipe()
+
+
+# -- Leertaste: Bild umschalten -----------------------------------------------------
+
+def space_mode(settings=None):
+    store = settings if settings is not None else QgsSettings()
+    value = store.value(SPACE_KEY, SPACE_TOGGLE)
+    return value if value in SPACE_MODES else SPACE_TOGGLE
+
+
+def set_space_mode(mode, settings=None):
+    store = settings if settings is not None else QgsSettings()
+    if mode == SPACE_TOGGLE:
+        store.remove(SPACE_KEY)
+    else:
+        store.setValue(SPACE_KEY, mode)
+
+
+class SpaceKey(QObject):
+    """Leertaste an der Karte während der Sitzung: Bild zeigen umschalten oder verbergen, solange gedrückt.
+
+    Ereignisfilter nur an der Karte (kein Fenster-Kürzel: Kontrollkästchen und Knöpfe in Bedienfeldern
+    schalten mit der Leertaste). Das Ereignis wird nicht verbraucht: QGIS verschiebt die Karte weiter,
+    wenn bei gedrückter Leertaste die Maus bewegt wird. Umschalten nur, wenn sich die Maus zwischen
+    Drücken und Loslassen nicht bewegt hat. Hat die Karte nicht den Fokus, passiert nichts.
+    """
+
+    def __init__(self, canvas, manager):
+        QObject.__init__(self)
+        self.canvas = canvas
+        self.manager = manager
+        self._down = None       # Mausposition beim Drücken
+        self._hidden = False    # im Modus Halten verborgen
+        canvas.installEventFilter(self)
+
+    def _session(self):
+        session = self.manager.session
+        return session if session is not None and session.alive() else None
+
+    def eventFilter(self, obj, event):  # noqa: N802 (Qt)
+        kind = event.type()
+        if (kind in (QEvent.Type.KeyPress, QEvent.Type.KeyRelease) and event.key() == Qt.Key.Key_Space
+                and not event.isAutoRepeat() and event.modifiers() == Qt.KeyboardModifier.NoModifier):
+            if kind == QEvent.Type.KeyPress:
+                self._press()
+            else:
+                self._release()
+        return False
+
+    def _press(self):
+        session, mode = self._session(), space_mode(self.manager.settings)
+        if session is None or mode == SPACE_OFF:
+            return
+        self._down = QCursor.pos()
+        if mode == SPACE_HOLD and session.image_visible():
+            self._hidden = True
+            session.set_image_visible(False)
+
+    def _release(self):
+        down, self._down = self._down, None
+        session = self._session()
+        if session is None or down is None:
+            self._hidden = False
+            return
+        if self._hidden:
+            self._hidden = False
+            session.set_image_visible(True)
+            return
+        if space_mode(self.manager.settings) != SPACE_TOGGLE:
+            return
+        moved = QCursor.pos() - down
+        if max(abs(moved.x()), abs(moved.y())) < SPACE_MOVE:
+            session.set_image_visible(not session.image_visible())
+
+    def remove(self):
+        session = self._session()
+        if self._hidden and session is not None:
+            session.set_image_visible(True)
+        self._hidden = False
+        try:
+            self.canvas.removeEventFilter(self)
+        except RuntimeError:
+            pass
 
 
 # -- Verwaltung über den Neuaufbau des Ribbons hinweg ------------------------
@@ -947,10 +1157,10 @@ class GcpTool(QgsMapTool):
 _MANAGER = None
 
 
-def install(iface):
+def install(iface, settings=None):
     global _MANAGER
     if _MANAGER is None:
-        _MANAGER = GeorefManager(iface)
+        _MANAGER = GeorefManager(iface, settings)
     return _MANAGER
 
 
@@ -959,7 +1169,7 @@ def uninstall():
     global _MANAGER
     if _MANAGER is not None:
         _MANAGER.close()
-        _MANAGER.deleteLater()
+        lifetime.dispose(_MANAGER)
         _MANAGER = None
 
 

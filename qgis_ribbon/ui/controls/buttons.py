@@ -21,14 +21,18 @@ passiert. Split-Buttons öffnen per Tastatur ein Menü mit dem Hauptbefehl
 oben, Menü-Buttons ihr Menü, Steuerelemente bekommen den Fokus.
 """
 
-from qgis.PyQt.QtCore import QSize, Qt
+from qgis.PyQt.QtCore import QSize, Qt, QTimer
+from qgis.PyQt.QtGui import QIcon
 from qgis.PyQt.QtWidgets import (QAction, QHBoxLayout, QMenu, QSizePolicy, QToolButton,
                                  QVBoxLayout, QWidget)
 
-from .. import icons, menu_anchor, theme
-from ...qgis_integration.signals import alive
+from ...kit import activation_guard, theme
+from .. import icons, menu_anchor
+from ...kit.signals import alive
 from ..html_text import escape, multiline
-from ...core.i18n import tr
+from ...core.customization import OWN_ICON_PREFIX, OWN_KEY_PREFIX
+from ...core import labels
+from ...kit.i18n import tr
 
 MENU_ARROW = "\u25be"  # ▾ hinter der Beschriftung von Menü-Teilen
 SPLIT_TOP_HEIGHT = 40   # großer Split-Button: Icon-Teil, der Rest ist Beschriftung mit Pfeil
@@ -67,6 +71,7 @@ class BuildContext(object):
         self.widget_commands = {}  # Widget -> Command
         self.trigger_hooks = []
         self._tab = None
+        self.label_mode = labels.DEFAULT   # Beschriftung der Befehle (core.labels)
 
     def begin_tab(self, tab_id):
         self._tab = tab_id
@@ -89,9 +94,10 @@ class BuildContext(object):
             self.widget_commands[widget] = command
         return target
 
-    def after_trigger(self):
+    def after_trigger(self, command=None):
+        """Nach dem Auslösen eines Befehls (``command``: der Befehl, für „Zuletzt verwendet“)."""
         for hook in list(self.trigger_hooks):
-            hook()
+            hook(command)
 
     @property
     def env(self):
@@ -116,17 +122,24 @@ class BuildContext(object):
             proxy.sync()
 
 
-def tooltip(label, resolved, description=None):
+def tooltip(label, resolved, description=None, ribbon_label=None):
+    """Tooltip: Name, Beschreibung, die anderen Namen (QGIS, Ribbon), Kürzel, Grund für Grau.
+
+    ``ribbon_label``: Beschriftung der Definition, wenn auf dem Button ein anderer Name steht.
+    """
     parts = ["<b>%s</b>" % escape(label)]
     if description:
         parts.append(multiline(description))
-    if resolved.qgis_text and resolved.qgis_text != label:
-        parts.append("QGIS: %s" % escape(resolved.qgis_text))
+    parts.extend(escape(line) for line in labels.tooltip_lines(label, ribbon_label or label, resolved.qgis_text))
     if resolved.shortcut:
         parts.append(tr("Shortcut: %s") % escape(resolved.shortcut))
     if not resolved.available and resolved.reason:
         parts.append("<i>%s</i>" % escape(resolved.reason))
     return "<br>".join(parts)
+
+
+# Quellen, deren Aktionen QGIS ersetzen kann, während der Ribbon steht (Formen-Leiste)
+REBUILT_SOURCES = ("qgis_shape",)
 
 
 class ProxyAction(QAction):
@@ -141,35 +154,62 @@ class ProxyAction(QAction):
         QAction.__init__(self, parent)
         self.command = command
         self._ctx = ctx
-        self._text = label or command.label
         self.resolved = None
+        self._linked = None         # gespiegelte Aktion, deren ``changed`` verbunden ist
+        res = ctx.resolver.resolve(command)
+        # Beschriftung nach der Einstellung (Ribbon-, QGIS- oder gekürzter QGIS-Name); feste bleibt
+        self._ribbon_label = label or command.label
+        self._text = label or labels.shown(command.label, res.qgis_text, command.qgis_short, ctx.label_mode)
         self.setText(self._text)
         self.setIconText(self._text)
         self.setObjectName("ribbon_" + command.id)
-        self._adopt(ctx.resolver.resolve(command))
+        self._adopt(res)
         ctx.register(self)
         self.sync()
         self.triggered.connect(self._run)
 
     def _adopt(self, res):
         self.resolved = res
-        self._epoch = self._ctx.resolver.epoch
+        self._version = self._ctx.resolver.version(self.command)
         self.setIcon(icons.command_icon(self.command, res.icon))
-        self.setToolTip(tooltip(self._text, res, self.command.description))
+        self.setToolTip(tooltip(self._text, res, self.command.description, self._ribbon_label))
         src = res.action
         if src is not None:
             self.setCheckable(src.isCheckable())
-            self._ctx.hub.connect(src, "changed", self.sync)
+        if src is not self._linked:
+            # Je Eintrag nur eine Verbindung, auch wenn die Quelle wechselt (Tabelle A, B, A …)
+            if self._linked is not None:
+                self._ctx.hub.disconnect(self._linked, "changed", self.sync)
+                if self.command.source.type in REBUILT_SOURCES:
+                    self._ctx.hub.disconnect(self._linked, "destroyed", self._linked_gone)
+            self._linked = src
+            if src is not None:
+                self._ctx.hub.connect(src, "changed", self.sync)
+                if self.command.source.type in REBUILT_SOURCES:
+                    self._ctx.hub.connect(src, "destroyed", self._linked_gone)
+
+    def _linked_gone(self, *_args):
+        """QGIS hat die gespiegelte Aktion gelöscht (Leiste neu aufgebaut): gleich neu auflösen.
+
+        Sonst bliebe der Eintrag im Zustand der alten Aktion stehen (meist grau), bis zum nächsten Klick.
+        """
+        QTimer.singleShot(0, self._resync)
+
+    def _resync(self):
+        if alive(self):
+            self.sync()
 
     def _source(self):
         """Gespiegelte Aktion; ist sie gelöscht, neu auflösen (None, wenn es keine gibt)."""
         src = self.resolved.action
-        if (src is not None and not alive(src)) or self._epoch != self._ctx.resolver.epoch:
+        if (src is not None and not alive(src)) or self._version != self._ctx.resolver.version(self.command):
             self._adopt(self._ctx.resolver.resolve(self.command))
             src = self.resolved.action
         return src
 
     def sync(self):
+        if not alive(self):
+            return  # Ribbon neu aufgebaut: Eintrag ist gelöscht, ein spätes ``changed`` trifft ins Leere
         src = self._source()
         allowed = self._ctx.allowed(self.command)
         if src is None:
@@ -187,10 +227,15 @@ class ProxyAction(QAction):
                 self._ctx.resolver.trigger(self.command)
         else:
             self._ctx.resolver.trigger(self.command)
+        # Der Befehl kann das Ribbon neu aufgebaut haben (Einstellungen, Plugin-Neuladen):
+        # dann ist dieser Eintrag gelöscht und es gibt nichts mehr abzugleichen.
+        if not alive(self):
+            self._ctx.after_trigger(self.command)
+            return
         # Bei exklusiven Werkzeugen ändert sich die QGIS-Aktion evtl. nicht
         # (schon aktiv); der eigene Haken wurde aber umgeschaltet.
         self.sync()
-        self._ctx.after_trigger()
+        self._ctx.after_trigger(self.command)
 
 
 def activate_button(btn):
@@ -199,6 +244,7 @@ def activate_button(btn):
         return False
     if btn.menu() is not None and btn.popupMode() == QToolButton.ToolButtonPopupMode.InstantPopup:
         # popup statt showMenu: showMenu blockiert (exec) und hielte den Ereignisfilter fest
+        activation_guard.watch_menu(btn.menu())
         btn.menu().popup(btn.mapToGlobal(btn.rect().bottomLeft()))
     elif btn.defaultAction() is not None:
         btn.defaultAction().trigger()
@@ -232,6 +278,7 @@ def keyboard_menu(owner, main_action, menu, renew=None):
     menu.aboutToShow.emit()  # Zustände und Laufzeit-Einträge (Galerien) wie beim Öffnen
     for act in menu.actions():
         popup.addAction(act)
+    activation_guard.watch_menu(popup)
     popup.popup(owner.mapToGlobal(owner.rect().bottomLeft()))
     return True
 
@@ -462,9 +509,9 @@ class LargeSplitButton(QWidget):
         self.bottom.setFixedHeight(theme.CONTENT_HEIGHT - SPLIT_TOP_HEIGHT)
         self.bottom.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.menu = split_menu(split, ctx, self.bottom)
-        self.action = ProxyAction(split.command, ctx, self.top, label=split.display_label)
+        self.action = ProxyAction(split.command, ctx, self.top, label=split.label)
         self.top.setDefaultAction(self.action)
-        text = theme.wrap_label(split.display_label) + " " + MENU_ARROW
+        text = theme.wrap_label(self.action.text()) + " " + MENU_ARROW
         self.bottom.setText(text)
         self.bottom.setToolTip(self.action.toolTip())
         self.bottom.setMenu(self.menu)
@@ -478,7 +525,7 @@ class LargeSplitButton(QWidget):
         self.setProperty("ribbon_size", "large")
         self._ctx = ctx
         self.bottom.clicked.connect(self._menu_gone)   # nur ohne Menü: es wurde gelöscht
-        self.target = ctx.add_target(self, split.display_label,
+        self.target = ctx.add_target(self, self.action.text(),
                                      lambda: keyboard_menu(self, self.action, self.menu, self.renew),
                                      split.command)
 
@@ -489,7 +536,9 @@ class LargeSplitButton(QWidget):
 
     def _menu_gone(self, _checked=False):
         if self.bottom.menu() is None:
-            self.renew().popup(self.bottom.mapToGlobal(self.bottom.rect().bottomLeft()))
+            menu = self.renew()
+            activation_guard.watch_menu(menu)
+            menu.popup(self.bottom.mapToGlobal(self.bottom.rect().bottomLeft()))
 
     def large_width(self):
         return max(theme.LARGE_MIN_WIDTH, text_width(self.bottom, self.bottom.text()) + SPLIT_PADDING)
@@ -498,7 +547,7 @@ class LargeSplitButton(QWidget):
 def compact_split(split, ctx, parent, menu):
     """Mittlere/kleine Fassung eines großen Split-Buttons (adaptive Breite), gleiches Menü."""
     btn = _base_button(parent, "medium")
-    act = ProxyAction(split.command, ctx, btn, label=split.display_label)
+    act = ProxyAction(split.command, ctx, btn, label=split.label)
     btn.setDefaultAction(act)
     btn.setMenu(menu)
     btn.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
@@ -517,7 +566,7 @@ def split_button(split, ctx, parent):
         return w
     btn = _base_button(parent, split.size)
     menu = split_menu(split, ctx, btn)
-    act = ProxyAction(split.command, ctx, btn, label=split.display_label)
+    act = ProxyAction(split.command, ctx, btn, label=split.label)
     if act.resolved.available:
         btn.setDefaultAction(act)
         btn.setMenu(menu)
@@ -537,11 +586,39 @@ def split_button(split, ctx, parent):
     return btn
 
 
+def follow_checked(btn, menu, fixed, hub):
+    """Icon des Buttons = Icon des ersten angehakten Eintrags im Menü, sonst ``fixed``.
+
+    Hört auf ``toggled`` der Einträge (Ribbon-Einträge spiegeln den Zustand in QGIS, auch
+    Änderungen außerhalb des Ribbons); Verbindungen über den Hub, getrennt beim Neuaufbau.
+    """
+    entries = [a for a in menu.actions() if not a.isSeparator() and a.isCheckable()]
+    fixed = fixed if fixed is not None else QIcon()
+
+    def update(*_args):
+        if not alive(btn):
+            return
+        on = next((a for a in entries if alive(a) and a.isChecked() and not a.icon().isNull()), None)
+        btn.setIcon(on.icon() if on is not None else fixed)
+
+    for a in entries:
+        hub.connect(a, "toggled", update)
+    update()
+    return update
+
+
 def menu_button(menu_el, ctx, parent):
     """Dropdown-Button ohne eigenen Befehl, optional mit Galerie oben im Menü."""
     btn = _base_button(parent, menu_el.size)
     menu = build_menu(menu_el.items, ctx, btn, menu_el.gallery)
-    icon = ctx.resolver.theme_icon(menu_el.icon) if menu_el.icon else None
+    icon = None
+    if menu_el.icon and menu_el.icon.startswith(OWN_ICON_PREFIX):
+        # Eigenes Menü aus dem Editor: Icon des gewählten Eintrags
+        cid = menu_el.icon[len(OWN_ICON_PREFIX):]
+        hit = next((a for a in menu.actions() if getattr(getattr(a, "command", None), "id", None) == cid), None)
+        icon = hit.icon() if hit is not None else None
+    elif menu_el.icon:
+        icon = ctx.resolver.theme_icon(menu_el.icon)
     if icon is None or icon.isNull():
         first = next((a for a in menu.actions() if not a.isSeparator() and not a.icon().isNull()), None)
         icon = first.icon() if first is not None else None
@@ -551,6 +628,8 @@ def menu_button(menu_el, ctx, parent):
         own = icons.menu_icon(menu_el.key or menu_el.label, icon)
     if own is not None:
         btn.setIcon(own)
+    if menu_el.icon_state == "checked":
+        follow_checked(btn, menu, own, ctx.hub)
     description = menu_el.gallery.description if menu_el.gallery is not None else None
     btn.setToolTip("<b>%s</b>" % escape(menu_el.label)
                    + ("<br>%s" % escape(description) if description else ""))
@@ -560,6 +639,8 @@ def menu_button(menu_el, ctx, parent):
     remember(btn, menu_el.label, True)
     apply_size(btn, menu_el.size, menu_el.label, True)
     btn.target = ctx.add_target(btn, menu_el.label, lambda: activate_button(btn), menu_el.gallery)
+    if menu_el.key and menu_el.key.startswith(OWN_KEY_PREFIX):
+        btn.setProperty("ribbon_own", menu_el.key[len(OWN_KEY_PREFIX):])   # Rechtsklick: Anpassen
     return btn
 
 

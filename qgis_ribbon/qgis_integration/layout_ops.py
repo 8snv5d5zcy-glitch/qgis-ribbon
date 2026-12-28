@@ -14,54 +14,22 @@ Verlauf des Layouts, bei mehreren Elementen als ein Schritt (Makro). Lesen
 liefert bei verschiedenen Werten ``MIXED``.
 """
 
-import os
-
 from qgis.core import (Qgis, QgsApplication, QgsCoordinateTransform, QgsExpression, QgsLayoutGuide, QgsLayoutItem,
-                       QgsLayoutItemMap, QgsLayoutItemPage, QgsLayoutMeasurement, QgsLayoutMultiFrame, QgsLayoutPoint,
-                       QgsLayoutSize, QgsPrintLayout, QgsProject, QgsReadWriteContext, QgsUnitTypes)
-from qgis.PyQt.QtCore import QFile, QIODevice, Qt
-from qgis.PyQt.QtWidgets import QAction, QApplication, QFileDialog, QInputDialog, QMenu
-from qgis.PyQt.QtXml import QDomDocument
+                       QgsLayoutItemMap, QgsLayoutMeasurement, QgsLayoutMultiFrame, QgsLayoutPoint,
+                       QgsLayoutSize, QgsProject, QgsUnitTypes)
+from qgis.PyQt.QtCore import Qt
+from qgis.PyQt.QtWidgets import QAction, QMenu
 
-from ..core.i18n import tr
-from . import layer_ops, layout_state, qt_compat
+from ..kit.i18n import tr
+from . import layer_ops, layout_state
+from ..features.layout_tabs.new_layout import (  # noqa: F401 (Namen für Aufrufer dieses Moduls)
+    LOG_TAG, NEW_DESIGNER_ACTION, NEW_LAYOUT_ACTION, ORIENTATIONS, choose_template, fill_template_menu,
+    layout_from_template, new_from_template, new_layout, new_layout_here, set_first_page, template_files)
+from ..kit import qt_compat
 
 MIXED = object()   # Elemente haben verschiedene Werte
 
-LOG_TAG = "QGIS Ribbon"
-NEW_LAYOUT_ACTION = "mActionNewPrintLayout"
-ORIENTATIONS = {"landscape": QgsLayoutItemPage.Orientation.Landscape,
-                "portrait": QgsLayoutItemPage.Orientation.Portrait}
 PAGE_SIZES = ("A4", "A3", "A2", "A1", "A0")
-
-
-def set_first_page(layout, size, orientation):
-    """Erste Seite auf ``size`` (z. B. „A3“) und ``orientation`` setzen; True bei Erfolg.
-
-    Läuft an einem frischen Layout, deshalb ohne Eintrag im Rückgängig-Verlauf.
-    """
-    page = layout.pageCollection().page(0)
-    if page is None or not page.setPageSize(size, ORIENTATIONS[orientation]):
-        return False
-    layout.pageCollection().reflow()
-    return True
-
-
-def new_layout(iface, size, orientation):
-    """Neues Layout über die QGIS-Aktion anlegen und seine Seite einstellen."""
-    action = iface.mainWindow().findChild(QAction, NEW_LAYOUT_ACTION)
-    if action is None:
-        raise RuntimeError(tr("QGIS action %s not found") % NEW_LAYOUT_ACTION)
-
-    def opened(designer):
-        if set_first_page(designer.layout(), size, orientation):
-            designer.view().zoomFull()
-
-    iface.layoutDesignerOpened.connect(opened)
-    try:
-        action.trigger()
-    finally:
-        iface.layoutDesignerOpened.disconnect(opened)
 
 
 def show_main_window(iface):
@@ -84,84 +52,9 @@ def main_window_command(env, _command):
 
 # Vorlagen und Seitengrößen
 
-def template_files():
-    """[(Name, Pfad)] der Vorlagen (.qpt) aus den Vorlagenordnern von QGIS, nach Namen sortiert."""
-    found = {}
-    for folder in QgsApplication.layoutTemplatePaths():
-        if os.path.isdir(folder):
-            for name in os.listdir(folder):
-                stem, ext = os.path.splitext(name)
-                if ext.lower() == ".qpt":
-                    found.setdefault(stem, os.path.join(folder, name))
-    return sorted(found.items(), key=lambda entry: entry[0].lower())
-
-
-def layout_from_template(project, path, name):
-    """Neues Drucklayout ``name`` aus der Vorlage ``path``; Fehler als RuntimeError."""
-    document = QDomDocument()
-    source = QFile(path)
-    if not source.open(QIODevice.OpenModeFlag.ReadOnly):
-        raise RuntimeError(path)
-    try:
-        read = document.setContent(source)
-    finally:
-        source.close()
-    if not (read[0] if isinstance(read, tuple) else read):
-        raise RuntimeError(path)
-    layout = QgsPrintLayout(project)
-    _items, loaded = layout.loadFromTemplate(document, QgsReadWriteContext())
-    if not loaded:
-        raise RuntimeError(path)
-    layout.setName(name)
-    layout.undoStack().stack().clear()
-    return layout
-
-
-def new_from_template(iface, path):
-    """Name erfragen, Layout aus der Vorlage anlegen und im eigenen Fenster öffnen."""
-    project = QgsProject.instance()
-    manager = project.layoutManager()
-    window = QApplication.activeWindow() or iface.mainWindow()
-    title = os.path.splitext(os.path.basename(path))[0]
-    name, accepted = QInputDialog.getText(window, tr("New Layout from Template"), tr("Name of the new layout:"),
-                                          text=manager.generateUniqueTitle() if manager.layoutByName(title) else title)
-    if not accepted or not name.strip():
-        return None
-    message = None
-    layout = None
-    if manager.layoutByName(name.strip()) is not None:
-        message = tr("A layout with this name already exists: %s") % name.strip()
-    else:
-        try:
-            layout = layout_from_template(project, path, name.strip())
-        except RuntimeError:
-            message = tr("The template could not be read: %s") % path
-    if message is not None:
-        iface.messageBar().pushMessage(LOG_TAG, message, level=Qgis.MessageLevel.Warning, duration=8)
-        return None
-    manager.addLayout(layout)
-    iface.openLayoutDesigner(layout)
-    return layout
-
 
 def new_from_template_menu(env, command):
-    def choose():
-        window = QApplication.activeWindow() or env.iface.mainWindow()
-        path, _filter = QFileDialog.getOpenFileName(window, tr("New Layout from Template"), "",
-                                                    tr("Layout templates") + " (*.qpt)")
-        if path:
-            new_from_template(env.iface, path)
-
-    def fill(menu):
-        files = template_files()
-        for name, path in files:
-            menu.addAction(name).triggered.connect(lambda _c=False, p=path: new_from_template(env.iface, p))
-        if not files:
-            menu.addAction(tr("No templates found")).setEnabled(False)
-        menu.addSeparator()
-        menu.addAction(tr("Choose Template File …")).triggered.connect(lambda _c=False: choose())
-
-    return _filled_menu(env, command, "ribbon_layout_aus_vorlage", fill)
+    return _filled_menu(env, command, "ribbon_layout_aus_vorlage", lambda menu: fill_template_menu(env.iface, menu))
 
 
 def set_page_size(layout, page, size, orientation):
@@ -758,8 +651,17 @@ def atlas_preview_on(designer):
 
 
 def atlas_names(atlas):
-    """Namen der Atlas-Objekte in der Reihenfolge der Seiten."""
-    return [atlas.nameForPage(n) for n in range(atlas.count())]
+    """Namen der Atlas-Objekte in der Reihenfolge der Seiten.
+
+    Liefert der Seitenname eines Objekts nichts (Ausdruck NULL oder leer, etwa
+    ein leeres Feld), steht dort „Seite n“; sonst zeigte die Liste eine leere
+    Zeile, die nur beim Überfahren sichtbar wird (Bugliste Nr. 3).
+    """
+    names = []
+    for n in range(atlas.count()):
+        name = atlas.nameForPage(n)
+        names.append(name if name and name.strip() else tr("Page %d") % (n + 1))
+    return names
 
 
 # Befehle

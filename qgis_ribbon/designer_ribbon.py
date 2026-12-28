@@ -26,7 +26,7 @@ Designs, Gesamtbild und Menüleiste gelten für alle Fenster; das Plugin reicht
 Änderungen über ``refresh_themes`` und ``set_menubar_hidden`` weiter.
 """
 
-from qgis.core import Qgis, QgsMessageLog, QgsPrintLayout
+from qgis.core import Qgis, QgsApplication, QgsMessageLog, QgsPrintLayout
 from qgis.PyQt import sip
 from qgis.PyQt.QtCore import QObject, QTimer
 from qgis.PyQt.QtGui import QIcon
@@ -35,18 +35,21 @@ from qgis.PyQt.QtWidgets import QApplication, QToolBar
 from .core import config_loader
 from .core import extensions as ext
 from .core.context import ContextLogic
-from .core.i18n import tr
+from .kit.i18n import tr
 from .qgis_integration.action_resolver import ActionResolver
-from .qgis_integration.after_modal import AfterModal
+from .kit.after_modal import AfterModal
 from .qgis_integration.arrangements import LayoutArrangements
 from .qgis_integration.custom_commands import CommandEnv
 from .qgis_integration.extensions import DesignerCatalog
+from .qgis_integration import layout_ops
+from .kit import lifetime
+from .qgis_integration.layout_output import AtlasFollower
 from .qgis_integration.layout_state import LayoutSelection
 from .qgis_integration.menu_bar import MenuBarHider, can_hide
-from .qgis_integration.signals import SignalHub, keep_foreign_wrappers, keep_wrappers_from
+from .kit.signals import SignalHub, keep_foreign_wrappers, keep_wrappers_from
 from .qgis_integration.toolbar_manager import ToolbarManager
 from .qgis_integration.user_settings import LAYOUT_SCOPE, UserSettings
-from .ui import theme
+from .kit import activation_guard, theme
 from .ui.keytips import KeyTipController
 from .ui.ribbon_widget import RibbonWidget
 from .ui.whole_theme import WindowSheet
@@ -70,6 +73,7 @@ class DesignerRibbon(object):
         self.hub = SignalHub()
         self.user = arrangements.user
         self.selection = None
+        self.atlas_follower = None        # AtlasFollower (nur Drucklayouts)
         self.logic = None
         self.keytips = None
         self.catalog = None
@@ -89,6 +93,7 @@ class DesignerRibbon(object):
         self.catalog = DesignerCatalog(self.resolver.iface, self.window, self.definition.hide_toolbars, self.hub,
                                        known=QGIS_NAMES)
         self.catalog.scan()
+        self.user.migrate_keys(self.catalog.aliases(), self.catalog.keys(), QgsApplication.locale())
         self.resolver.extensions = self.catalog
         referenced = ext.referenced_ids(self.user.layout(), self.user.quick_access() or "")
         self.arrangements.set_base(ext.extend(self.definition, self.catalog.found, (), referenced))
@@ -106,6 +111,9 @@ class DesignerRibbon(object):
         self.hub.connect(self.designer.view(), "pageChanged", self.selection.schedule)
         if self.report:
             self.hub.connect(self.designer.view(), "layoutSet", self.selection.set_layout)
+        else:
+            self.atlas_follower = AtlasFollower(lambda: layout_ops.atlas_preview_on(self.designer))
+            self.atlas_follower.watch(self._layout())
         self.toolbar = QToolBar("Ribbon", self.window)
         self.toolbar.setObjectName(TOOLBAR_NAME)
         self.toolbar.setMovable(False)
@@ -120,10 +128,14 @@ class DesignerRibbon(object):
         self.widget.classicRequested.connect(lambda: host.set_classic(True))
         self.widget.menuBarToggled.connect(host.menubar_toggled)
         self.widget.designerToggled.connect(host.switch_toggled)
+        self.widget.labelsChanged.connect(host.labels_changed)
+        self.widget.keytipsToggled.connect(host.keytips_toggled)
+        self.widget.shortcutsChanged.connect(host.labels_changed)
         self.hub.connect(self.themes, "changed", host.theme_changed)
         self.toolbar.addWidget(self.widget)
-        self.keytips = KeyTipController(self.widget, self.window)
-        self.keytips.install()
+        if self.user.keytips_on():
+            self.keytips = KeyTipController(self.widget, self.window)
+            self.keytips.install()
         # QGIS zeigt das Fenster schon vor dem Signal: Umbau in einem Rutsch zeichnen
         self.window.setUpdatesEnabled(False)
         try:
@@ -167,6 +179,9 @@ class DesignerRibbon(object):
         if self.selection is not None:
             self.selection.stop()
             self.selection = None
+        if self.atlas_follower is not None:
+            self.atlas_follower.stop()
+            self.atlas_follower = None
         self.hub.disconnect_all()
         if self.keytips is not None:
             self.keytips.uninstall()
@@ -186,15 +201,15 @@ class DesignerRibbon(object):
                 layout.activate()   # Lage der eingeblendeten Leisten, QGIS speichert gleich den Zustand
             if self.toolbar is not None:
                 self.toolbar.setParent(None)
-                self.toolbar.deleteLater()
-        self.toolbars.deleteLater()
-        self.themes.deleteLater()
+                lifetime.dispose(self.toolbar)
+        lifetime.dispose(self.toolbars)
+        lifetime.dispose(self.themes)
         self.toolbar = None
         self.widget = None
         self.resolver.clear()
         self.resolver.extensions = None
         if self.catalog is not None:
-            self.catalog.deleteLater()
+            lifetime.dispose(self.catalog)
             self.catalog = None
 
     def _wrapper_roots(self):
@@ -256,7 +271,7 @@ class DesignerRibbons(object):
         self.stop()
         self.arrangements.changed.disconnect(self.request_rebuild)
         self.host.arrangements.partner = None
-        self.arrangements.deleteLater()
+        lifetime.dispose(self.arrangements)
 
     def opened(self, designer):
         window = designer.window()
@@ -297,6 +312,9 @@ class DesignerRibbons(object):
             QTimer.singleShot(0, self._rebuild)
 
     def _rebuild(self):
+        if activation_guard.busy():
+            activation_guard.when_idle(self._rebuild)    # Auslösen aus dem Ribbon läuft noch (plugin._rebuild)
+            return
         modal = QApplication.activeModalWidget() or QApplication.activePopupWidget()
         if modal is not None:
             # Nicht unter einem offenen Dialog oder Menü abbauen (es kann aus dem Ribbon stammen)

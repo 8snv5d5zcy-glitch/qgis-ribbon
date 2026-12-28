@@ -15,9 +15,10 @@ from qgis.PyQt.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QDialogB
                                  QVBoxLayout)
 
 from ..core import fields as fm
-from ..core.i18n import tr
+from ..kit.i18n import tr
 from ..qgis_integration import field_ops
-from . import theme
+from ..kit import lifetime
+from ..kit import theme
 
 LOG_TAG = "QGIS Ribbon"
 DIRECT_TEXT = tr("The layer “%s” is not in edit mode. The change is written to the data source "
@@ -198,7 +199,7 @@ def _open(iface, make, apply):
             return False
         return _report(iface, *apply(layer, dlg))
     finally:
-        dlg.deleteLater()
+        lifetime.dispose(dlg)
 
 
 def open_add(iface):

@@ -19,7 +19,7 @@ Auswählbare Teile (``Selectable``) melden Klicks und Tasten an den Editor
 Ziehen und Ablegen läuft ebenfalls über den Editor (``owner.drag_*``).
 """
 
-from qgis.PyQt.QtCore import QMimeData, QPoint, QRect, QRectF, QSize, Qt, pyqtSignal
+from qgis.PyQt.QtCore import QEvent, QMimeData, QPoint, QRect, QRectF, QSize, Qt, pyqtSignal
 from qgis.PyQt.QtGui import QColor, QFontMetrics, QIcon, QPainter, QPainterPath, QPen, QPixmap, QRegion
 from qgis.PyQt.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QFrame, QHBoxLayout,
                                  QLabel, QLineEdit, QListView, QListWidget, QListWidgetItem,
@@ -28,13 +28,16 @@ from qgis.PyQt.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QFr
 
 from ..core import customization as cz
 from ..core import extensions as ext
+from ..core import labels
 from ..core.model import CommandRef, Menu, Row, Split
 from ..core.search import fold
-from . import icons, theme
+from . import icons
+from ..kit import theme
 from .controls.buttons import MENU_ARROW
 from .html_text import escape, multiline
 from .qt_compat import event_pos
-from ..core.i18n import tr
+from ..kit.i18n import tr
+from ..kit import lifetime
 
 ORPHAN_TIP = tr("Hidden in the ribbon until it is available again. Remove it with “Remove Orphaned Entries …”.")
 
@@ -55,12 +58,12 @@ def discard(widget, keep=None):
     """Widget abbauen. Während eines Zieh-Vorgangs (``keep`` ist eine Liste) nur verstecken:
     Qt hält die gezogene Kachel noch im Aufrufstapel, ``deleteLater`` liefe in der
     Ereignisschleife von ``QDrag.exec`` und löschte sie darunter weg."""
-    widget.hide()  # sonst zeigt Qt sie später als eigenes Fenster
-    widget.setParent(None)
     if keep is None:
-        widget.deleteLater()
-    else:
-        keep.append(widget)
+        lifetime.dispose(widget, detach=True)   # versteckt zuerst (sonst zeigt Qt sie als eigenes Fenster)
+        return
+    widget.hide()
+    widget.setParent(None)
+    keep.append(widget)
 
 
 def text_width(widget, text):
@@ -69,12 +72,25 @@ def text_width(widget, text):
 
 
 def element_icon(element):
-    """Icon eines Elements (Befehl, Hauptbefehl, Menü, erster Befehl einer Zeile)."""
+    """Icon eines Elements (Befehl, Hauptbefehl, Menü, erster Befehl einer Zeile).
+
+    Eigene Menüs und Galerien zeigen das Icon des gewählten Eintrags.
+    """
     if isinstance(element, CommandRef):
+        shown = element.command.source.get("icon_from")
+        if shown and element.command.gallery is not None:
+            item = next((c for c in element.command.gallery.items if c.id == shown), None)
+            if item is not None:
+                return icons.command_icon(item)
         return icons.command_icon(element.command)
     if isinstance(element, Split):
         return icons.command_icon(element.command)
     if isinstance(element, Menu):
+        if element.icon and element.icon.startswith(cz.OWN_ICON_PREFIX):
+            cid = element.icon[len(cz.OWN_ICON_PREFIX):]
+            item = next((c for c in element.items if getattr(c, "id", None) == cid), None)
+            if item is not None:
+                return icons.command_icon(item)
         return icons.menu_icon(element.key or element.label)
     if isinstance(element, Row):
         return icons.command_icon(element.commands[0])
@@ -232,6 +248,9 @@ class ItemTile(Selectable):
         if self.orphan:
             self.missing = True
         self.drop_into = False   # Ziehen: Befehl landet im Dropdown dieses Buttons
+        # Einfacher Button: ein Befehl auf seiner Mitte macht daraus ein eigenes Dropdown
+        cmd = base.commands.get(item.command) if item.own is None and item.element is None else None
+        self.combinable = cmd is not None and not self.missing and cz.gallery_item_allowed(cmd)
         self.setFixedSize(self._size())
 
     def _size(self):
@@ -257,6 +276,10 @@ class ItemTile(Selectable):
     def clicked(self, pos):
         if self.menu and self.arrow_rect().contains(pos):
             self.owner.show_contents(self)
+
+    def contextMenuEvent(self, event):  # noqa: N802 (Qt)
+        self.owner.select(self.sel, focus=True)
+        self.owner.item_menu(self, event.globalPos())
 
     def frame_colors(self):
         if self.drop_into:
@@ -467,11 +490,11 @@ class GroupCard(QFrame):
         return g.left() - 2, g.top(), g.bottom()
 
     def tile_onto(self, pos):
-        """Kachel mit Dropdown, auf deren Mitte ``pos`` (Kartenkoordinaten) liegt; die Ränder
-        (je ein Fünftel) bleiben Einfügemarken daneben."""
+        """Kachel mit Dropdown oder einfacher Button, auf deren Mitte ``pos`` (Kartenkoordinaten) liegt;
+        die Ränder (je ein Fünftel) bleiben Einfügemarken daneben."""
         body = self.body.geometry()
         for t in self.tiles:
-            if not t.menu:
+            if not t.menu and not t.combinable:
                 continue
             g = t.geometry().translated(body.topLeft())
             margin = g.width() // 5
@@ -558,7 +581,7 @@ class Preview(QWidget):
         self.setObjectName("ribbon_editor_preview")
         self.setAcceptDrops(True)
         self.lay = QHBoxLayout(self)
-        self.lay.setContentsMargins(8, 8, 8, 8)
+        self.lay.setContentsMargins(8, 8, 0, 8)
         self.lay.setSpacing(8)
         self.cards = []
         self.new_card = None
@@ -688,7 +711,7 @@ class TabChip(Selectable):
 
 
 class TabStrip(QWidget):
-    """Tableiste: Chips der Tabs, „＋ Tab“; Einfügemarke beim Ziehen von Tabs."""
+    """Tableiste: Chips der Tabs; Einfügemarke beim Ziehen von Tabs („＋ Tab“ steht daneben, PinnedRow)."""
 
     def __init__(self, owner, parent=None):
         QWidget.__init__(self, parent)
@@ -696,24 +719,20 @@ class TabStrip(QWidget):
         self.setObjectName("ribbon_editor_tabs")
         self.setAcceptDrops(True)
         self.lay = QHBoxLayout(self)
-        self.lay.setContentsMargins(4, 0, 4, 0)
+        self.lay.setContentsMargins(4, 0, 0, 0)
         self.lay.setSpacing(2)
         self.chips = []
-        self.add_button = None
         self.drop_gap = None
 
-    def fill(self, chips, add_button, keep=None):
+    def fill(self, chips, keep=None):
         while self.lay.count():
             it = self.lay.takeAt(0)
             w = it.widget()
-            if w is not None and w is not add_button:
+            if w is not None:
                 discard(w, keep)
         self.chips = chips
         for c in chips:
             self.lay.addWidget(c)
-        self.add_button = add_button
-        self.lay.addSpacing(6)
-        self.lay.addWidget(add_button)
         self.lay.addStretch(1)
 
     def gap_at(self, pos):
@@ -1043,14 +1062,21 @@ class Palette(QWidget):
         if mode == self.MODE_COMMANDS:
             commands = [c for c in self.base.commands.values()
                         if self._all_tools or not ext.is_toolbox(c.id) or ext.own_tool(c.id)]
-            for cmd in sorted(commands, key=lambda c: (fold(c.label), c.id)):
-                item = QListWidgetItem(icons.command_icon(cmd), cmd.label, self.list)
+            namer = getattr(self.owner, "namer", None) or (lambda c: (c.label, None))
+            named = [(cmd,) + tuple(namer(cmd)) for cmd in commands]
+            for cmd, label, qgis_text in sorted(named, key=lambda n: (fold(n[1]), n[0].id)):
+                item = QListWidgetItem(icons.command_icon(cmd), label, self.list)
                 item.setData(ROLE, ("command", cmd.id))
-                more = "<br>" + multiline(cmd.description) if cmd.description else ""
-                item.setToolTip("<b>%s</b>%s" % (escape(cmd.label), more))
-                item.setData(Qt.ItemDataRole.AccessibleTextRole, cmd.label)
+                lines = [escape(t) for t in labels.tooltip_lines(label, cmd.label, qgis_text)]
+                if cmd.description:
+                    lines.append(multiline(cmd.description))
+                more = "".join("<br>" + t for t in lines)
+                item.setToolTip("<b>%s</b>%s" % (escape(label), more))
+                item.setData(Qt.ItemDataRole.AccessibleTextRole, label)
                 item.setSizeHint(PALETTE_GRID)
-                item.setData(Qt.ItemDataRole.UserRole + 3, fold(" ".join([cmd.label, cmd.description or "", cmd.id])))
+                item.setData(Qt.ItemDataRole.UserRole + 3,
+                             fold(" ".join(t for t in (label, cmd.label, qgis_text, cmd.qgis_short,
+                                                       cmd.description, cmd.id) if t)))
         else:
             for tab in self.base.tabs:
                 for group in tab.groups:
@@ -1190,8 +1216,76 @@ def mime(payload):
     return data
 
 
-def scroll_area(widget, horizontal=True):
-    area = QScrollArea()
+class FitArea(QScrollArea):
+    """Rollbereich, der nur so breit sein will wie sein Inhalt (und bei Platzmangel schrumpft)."""
+
+    def sizeHint(self):  # noqa: N802 (Qt)
+        hint = QScrollArea.sizeHint(self)
+        if self.widget() is not None:
+            hint.setWidth(self.widget().sizeHint().width() + 2 * self.frameWidth())
+        return hint
+
+    def eventFilter(self, obj, event):  # noqa: N802 (Qt)
+        if event.type() == QEvent.Type.LayoutRequest and obj is self.widget():
+            self.updateGeometry()
+        return QScrollArea.eventFilter(self, obj, event)
+
+
+class PinnedRow(QWidget):
+    """Rollender Inhalt und dahinter ein Knopf, der nicht mitrollt.
+
+    Passt alles hinein, steht der Knopf direkt hinter dem Inhalt, sonst bleibt er am rechten Rand.
+    Ziehen in den freien Platz dahinter gilt dem Inhalt (dort: ans Ende).
+    """
+
+    def __init__(self, content, parent=None):
+        QWidget.__init__(self, parent)
+        self.content = content
+        self.area = scroll_area(content, area=FitArea())
+        self.pinned = None
+        self.setAcceptDrops(True)
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(8)
+        lay.addWidget(self.area)
+        self.slot = QVBoxLayout()
+        lay.addLayout(self.slot)
+        lay.addStretch(1)
+
+    def pin(self, widget, top=None, keep=None):
+        """Knopf setzen; ``top`` = Abstand von oben (ohne: senkrecht mittig)."""
+        while self.slot.count():
+            old = self.slot.takeAt(0).widget()
+            if old is not None and old is not widget:
+                discard(old, keep)
+        self.pinned = widget
+        if top is None:
+            self.slot.addStretch(1)
+            # mittig zu den Tabs: die Bildlaufleiste nimmt dem Inhalt unten Höhe weg
+            self.area.horizontalScrollBar().rangeChanged.connect(self._center)
+        self.slot.setContentsMargins(0, top or 0, 4, 0)
+        self.slot.addWidget(widget)
+        self.slot.addStretch(1)
+
+    def _center(self, low, high):
+        bar = self.area.horizontalScrollBar()
+        self.slot.setContentsMargins(0, 0, 4, bar.sizeHint().height() if high > low else 0)
+
+    def dragEnterEvent(self, event):  # noqa: N802 (Qt)
+        self.content.dragEnterEvent(event)
+
+    def dragMoveEvent(self, event):  # noqa: N802 (Qt)
+        self.content.dragMoveEvent(event)
+
+    def dragLeaveEvent(self, event):  # noqa: N802 (Qt)
+        self.content.dragLeaveEvent(event)
+
+    def dropEvent(self, event):  # noqa: N802 (Qt)
+        self.content.dropEvent(event)
+
+
+def scroll_area(widget, horizontal=True, area=None):
+    area = area or QScrollArea()
     area.setObjectName("ribbon_editor_scroll")
     area.setFrameShape(QFrame.Shape.NoFrame)
     area.setWidgetResizable(True)

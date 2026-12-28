@@ -5,6 +5,7 @@ import json
 import pytest
 import yaml
 from qgis.core import QgsApplication
+from qgis.PyQt.QtCore import QEvent
 from qgis.PyQt.QtWidgets import QAction, QMenu, QToolBar
 
 from qgis_ribbon.core import customization as cz
@@ -180,9 +181,12 @@ def test_classic_interface_and_back(fake_iface, settings, config, monkeypatch):
     view = mw.findChild(QAction, VIEW_ACTION_NAME)
     assert view is not None and view.isChecked()
     assert view in fake_iface.viewMenu().actions()
-    menu = plugin.widget.context_menu(None)
-    classic = next(a for a in menu.actions() if a.text() == "Klassische QGIS-Oberfläche")
-    classic.trigger()
+    # Ribbon-Einstellungen › Allgemein › Klassische QGIS-Oberfläche (Dialog schließt, dann wird umgeschaltet)
+    from qgis_ribbon.ui import settings_dialog
+    monkeypatch.setattr(settings_dialog.SettingsDialog, "exec", lambda dlg: dlg.page("general").classic.click())
+    plugin.widget.open_settings("general")
+    settle()
+    QgsApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)   # Dialog samt Kindern weg
     settle()
     assert plugin.widget is None
     assert mw.findChild(QToolBar, TOOLBAR_NAME) is None
@@ -353,12 +357,12 @@ def test_arrangements_menu_entries(plugin, no_dialogs, monkeypatch):
     next(a for a in sub.actions() if a.text() == "Eins").trigger()
     settle()
     assert tab_ids(plugin) == ["karte", "projekt"]
-    # Menü ▾ der Schnellzugriffsleiste und Kontextmenü enthalten die Einträge
+    # Kontextmenü enthält Anpassen und Anordnungen, das Menü ▾ nur noch Schnellzugriff und Einstellungen
     plugin.widget.quick.menu.aboutToShow.emit()
     qat_texts = [a.text() for a in plugin.widget.quick.menu.actions()]
-    assert "Ribbon anpassen …" in qat_texts and arrangement_menu.TITLE in qat_texts
+    assert "Einstellungen …" in qat_texts and arrangement_menu.TITLE not in qat_texts
     ctx_texts = [a.text() for a in plugin.widget.context_menu(None).actions()]
-    assert "Ribbon anpassen …" in ctx_texts and "Klassische QGIS-Oberfläche" in ctx_texts
+    assert "Ribbon anpassen …" in ctx_texts and arrangement_menu.TITLE in ctx_texts
     menu.deleteLater()
 
 

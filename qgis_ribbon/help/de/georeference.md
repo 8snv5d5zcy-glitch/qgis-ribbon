@@ -24,7 +24,7 @@ Der untere Teil des Buttons (**QGIS-Georeferenzierer**) öffnet den Georeferenzi
 Gruppe **Vorbereiten**:
 
 - **An Anzeige anpassen** legt das Bild mittig in den Kartenausschnitt.
-- **Bild verschieben**, **Bild skalieren** und **Bild drehen** sind Kartenwerkzeuge: Ziehen mit der Maus zeigt das Bild sofort in der neuen Lage. Beim Skalieren bleibt das Seitenverhältnis; mit gedrückter Umschalttaste geht es frei. Beim Drehen rastet Strg auf 15°-Schritte ein. Esc bricht das Ziehen ab.
+- **Bild verschieben**, **Bild skalieren** und **Bild drehen** sind Kartenwerkzeuge: Ziehen mit der Maus zeigt das Bild sofort in der neuen Lage. Beim Skalieren bleibt das Seitenverhältnis; mit gedrückter Umschalttaste geht es frei. Beim Drehen rastet Strg auf 15°-Schritte ein. Esc bricht das Ziehen ab. In Verschieben und Skalieren wischt Strg+Ziehen das Bild zum Vergleich weg (siehe Vergleichen).
 - **90° links**, **90° rechts**, **Waagerecht spiegeln** und **Senkrecht spiegeln** drehen oder spiegeln um die Bildmitte.
 
 Sobald es Passpunkte gibt, rechnet das Ribbon die Lage aus ihnen; die Werkzeuge zum Einpassen von Hand sind dann gesperrt.
@@ -37,7 +37,7 @@ Gruppe **Passpunkte**:
 2. Auf eine Stelle im Bild klicken (ein blaues Kreuz markiert sie).
 3. Auf dieselbe Stelle in der Karte klicken. Das Einrasten von QGIS gilt; ein roter Kreis markiert das Ziel.
 
-Rechtsklick oder Esc verwirft einen halb gesetzten Punkt. Nach jedem Punkt rechnet das Ribbon die Lage neu und zeigt das Bild sofort dort.
+Rechtsklick oder Esc verwirft einen halb gesetzten Punkt. Ist das Ziel unter dem Bild verdeckt, wischt Strg+Ziehen das Bild weg; der halbe Punkt bleibt dabei stehen, der nächste Klick setzt das Ziel. Nach jedem Punkt rechnet das Ribbon die Lage neu und zeigt das Bild sofort dort.
 
 **Passpunkttabelle** zeigt oder verbirgt das Bedienfeld **Passpunkte** rechts im Fenster:
 
@@ -65,9 +65,20 @@ Die Auswahl **Transformation** legt fest, wie die Lage aus den Passpunkten gerec
 
 Was noch zu wenige Punkte hat, ist in der Liste ausgegraut; der Tooltip nennt die fehlende Anzahl. Polynome, Thin Plate Spline und Projektiv zeigt das Ribbon über ein entzerrtes Bild an; das dauert bei großen Bildern einen Moment länger.
 
-## Anzeigen und Verlauf
+## Anzeigen und Vergleichen
 
 - **Bild zeigen** blendet das Bild aus und ein, **Deckkraft** macht es durchscheinend, damit die Karte darunter zu sehen ist.
+- **Wischen**: Mit gedrückter Maustaste über die Karte ziehen. Auf einer Seite der Kante ist das Bild weg und die Karte darunter zu sehen; waagerecht gezogen steht die Kante senkrecht. Wischen bleibt an, bis Sie ein anderes Werkzeug wählen, etwa **Passpunkt hinzufügen**. Gewischt wird immer das Bild, auch wenn in der Layerliste ein anderer Layer gewählt ist.
+- **Flimmern** blendet das Bild im Takt aus und ein, gut zum Prüfen, ob Linien deckungsgleich sind. Den Takt stellt das Feld **Takt** im Tab Darstellung ein; er gilt für beide.
+- **Strg+Ziehen** wischt auch in **Passpunkt hinzufügen**, **Bild verschieben** und **Bild skalieren**, ohne das Werkzeug zu wechseln. Schon das Drücken von Strg bereitet das Bild vor, wenn die Karte den Fokus hat.
+
+## Tastatur
+
+- **P** wählt **Passpunkt hinzufügen**, **W** wählt **Wischen**, solange eine Sitzung läuft. Belegt werden sie wie alle Kürzel in QGIS unter **Einstellungen › Tastaturkürzel**; der Reiter Georeferenzieren auf der Seite Tastatur der Ribbon-Einstellungen zeigt die wirksame Taste und hat einen Knopf dorthin. Solange ein Textfeld den Fokus hat, tippen die Tasten Text.
+- **Leertaste** in der Karte (ohne Mausbewegung) blendet das Bild aus und ein. Leertaste halten und Maus bewegen verschiebt die Karte wie immer in QGIS. Im selben Reiter lässt sich wählen: Aus, Bild umschalten (Standard) oder Bild verbergen, solange gedrückt. Die Karte muss den Fokus haben; ein Klick in die Karte holt ihn.
+
+## Verlauf
+
 - **Rückgängig** und **Wiederholen** gelten für alle Schritte der Sitzung: Einpassen, Punkte, Häkchen und Transformation.
 
 ## Abschließen

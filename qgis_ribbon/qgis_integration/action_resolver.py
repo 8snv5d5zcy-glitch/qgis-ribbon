@@ -16,27 +16,38 @@ Layout-Fenster: Mit ``window`` sucht der Resolver Aktionen, Menüs und Docks dor
 statt im Hauptfenster. ``designer_action`` ist eine Aktion dieses Fensters,
 ``designer_item`` ein Element-Werkzeug (``_item_action``), ``designer_edit`` eine
 der fünf Bearbeiten-Aktionen ohne objectName (``_edit_action``).
+
+Formwerkzeuge (``qgis_shape``): Ihre Aktionen haben keinen objectName, tragen aber die
+Werkzeug-ID in ``data()`` und sitzen in Gruppenknöpfen der Leiste ``mShapeDigitizeToolBar``
+(``shape_action``). Ausgelöst wird über den Knopf (``fire_shape``): ``trigger()`` der Aktion
+wechselt die Form nur bei der Standardaktion des Knopfs.
 """
+
+import re
 
 from qgis.core import Qgis, QgsApplication, QgsLayoutItemRegistry, QgsMessageLog
 from qgis.gui import QgsGui
-from qgis.PyQt.QtCore import Qt
+from qgis.PyQt.QtCore import QObject, Qt
 from qgis.PyQt.QtGui import QCursor, QIcon, QKeySequence
-from qgis.PyQt.QtWidgets import QAction, QDockWidget, QMenu, QToolBar
+from qgis.PyQt.QtWidgets import QAction, QDockWidget, QMenu, QToolBar, QToolButton
 
 from . import custom_commands
 from ..core import extensions as ext
-from .signals import alive
-from ..core.i18n import tr
-from ..core.inventory import DESIGNER_EDIT_ROLES
+from ..kit.signals import alive
+from ..kit.i18n import tr
+from ..core.inventory import CRASHING_ACTIONS, DESIGNER_EDIT_ROLES
 
 LOG_TAG = "QGIS Ribbon"
 ACTIVE_LAYER = "@aktiver_layer"
 ITEM_MENU = "mItemMenu"   # Menü „Element hinzufügen“ des Layout-Fensters
 EDIT_MENU = "menuEdit"    # Menü „Bearbeiten“ des Layout-Fensters
+SHAPE_TOOLBAR = "mShapeDigitizeToolBar"   # Leiste der Formwerkzeuge (Quelltyp ``qgis_shape``)
 EDIT_KEYS = {"undo": QKeySequence.StandardKey.Undo, "redo": QKeySequence.StandardKey.Redo,
              "cut": QKeySequence.StandardKey.Cut, "copy": QKeySequence.StandardKey.Copy,
              "paste": QKeySequence.StandardKey.Paste}
+
+
+MNEMONIC_SUFFIX = re.compile(r"\s*\(&[^&)]\)")
 
 
 def clean_text(text):
@@ -45,6 +56,14 @@ def clean_text(text):
         return ""
     text = text.replace("&&", "\0").replace("&", "").replace("\0", "&")
     return text.replace("…", "").replace("...", "").strip()
+
+
+def display_text(text):
+    """Wie ``clean_text``, zusätzlich ohne angehängtes Kürzel: „Neues Drucklayout… (&P)“.
+
+    Nur zum Anzeigen: ``clean_text`` geht in gespeicherte Schlüssel der Plugin-Befehle ein.
+    """
+    return clean_text(MNEMONIC_SUFFIX.sub("", text or ""))
 
 
 class Resolved(object):
@@ -76,12 +95,17 @@ class ActionResolver(object):
         self._window = window     # Layout-Fenster; None: Hauptfenster
         # Umgebung der eigenen Befehle (iface, Layer-Beobachter)
         self.env = env if env is not None else custom_commands.CommandEnv(iface)
+        self.shortcuts = None       # command_shortcuts.CommandShortcuts (Kürzel eigener Befehle) oder None
         # Aktionen anderer Plugins (qgis_integration.extensions.ExtensionCatalog)
         self.extensions = None
+        # Zuletzt aktive Attributtabelle (qgis_integration.table_watch.TableWatch)
+        self.tables = None
         self._actions = None
         self._missing = set()   # rekursiv gesucht und nicht gefunden (bis refresh)
+        self._nested = {}       # {QAction/QMenu: (Namen, doppelte Namen)} im ganzen Fenster (bis refresh)
         self._cache = {}
         self.epoch = 0            # zählt ``forget``: Einträge mit älterem Stand lösen neu auf
+        self.table_epoch = 0      # zählt Wechsel der aktiven Attributtabelle (Quelltyp table_action)
         self._icons = {}
 
     @property
@@ -92,6 +116,7 @@ class ActionResolver(object):
     def refresh(self):
         """Fehlgriffe vergessen, damit inzwischen entstandene Aktionen (Plugins) gefunden werden."""
         self._missing.clear()
+        self._nested.clear()
 
     def _build_index(self):
         # Die meisten Aktionen sind direkte Kinder des Hauptfensters.
@@ -110,31 +135,66 @@ class ActionResolver(object):
             del self._actions[name]
             act = None
         if act is None and name not in self._missing:
-            # Gezielte rekursive Suche nach diesem einen Namen. Ein vollständiger
-            # rekursiver Index kostete im echten QGIS 30–40 ms je Aufbau.
-            act = self._find_nested(name)
+            act = self._find_nested(QAction, name)
             if act is None:
                 self._missing.add(name)
             else:
                 self._actions[name] = act
         return act
 
-    def _find_nested(self, name):
-        """Aktion, die kein direktes Kind des Hauptfensters ist.
+    def _find_nested(self, cls, name):
+        """Aktion oder Menü ``name``, das kein direktes Kind des Fensters ist.
 
-        Solche Aktionen sitzen meist in Widgets der Werkzeugleisten (Einrasten,
-        Topologisch bearbeiten) oder in Menüs. Dort zuerst suchen: rekursiv über
-        das ganze Hauptfenster kostete im echten QGIS 9 ms je Aktion.
+        Solche Aktionen sitzen meist in Widgets der Werkzeugleisten (Einrasten, Topologisch
+        bearbeiten) oder in Menüs. Dort zuerst suchen (kleine Teilbäume). Für den Rest des Fensters
+        gilt ein Verzeichnis aller Namen, einmal je ``refresh`` angelegt (neu, wenn ein Eintrag gelöscht
+        oder aus dem Fenster genommen ist): Jede erfolglose rekursive
+        Suche nach einem einzelnen Namen durchlief das ganze Fenster (QGIS 3.34 mit 70 Layern 20 bis
+        35 ms je Name; fehlende Aktionen anderer QGIS-Versionen oder nicht geladener Plugins kosteten
+        so beim Öffnen des Editors über 200 ms). Das Verzeichnis kostet einen Durchlauf.
         """
         mw = self.window
-        scopes = mw.findChildren(QToolBar, options=Qt.FindChildOption.FindDirectChildrenOnly)
+        scopes = mw.findChildren(QToolBar, options=Qt.FindChildOption.FindDirectChildrenOnly) if cls is QAction else []
         if hasattr(mw, "menuBar"):
             scopes.append(mw.menuBar())
         for scope in scopes:
-            act = scope.findChild(QAction, name)
-            if act is not None:
-                return act
-        return mw.findChild(QAction, name)
+            obj = scope.findChild(cls, name)
+            if obj is not None:
+                return obj
+        index, twice = self._nested.get(cls) or ({}, ())
+        if not self._nested or (name in index and not _inside(index[name], mw)):
+            self._nested = self._scan(mw)
+            index, twice = self._nested[cls]
+        if name in twice:
+            # Gleicher Name mehrfach: wie die Einzelsuche entscheiden (direkte Kinder zuerst)
+            return mw.findChild(cls, name)
+        obj = index.get(name)
+        if obj is None:
+            # Nach dem Verzeichnis entstanden: direkte Kinder des Fensters kosten wenig (Menüs, die
+            # ``menuBar().addMenu`` nicht umhängt, Aktionen am Fenster); tiefer erst nach ``refresh``
+            obj = mw.findChild(cls, name, Qt.FindChildOption.FindDirectChildrenOnly)
+        return obj
+
+    @staticmethod
+    def _scan(window):
+        """{QAction/QMenu: ({objectName: Objekt}, {Namen, die mehrfach vorkommen})} im ganzen Fenster.
+
+        Ein Durchlauf für beide Klassen: Der Durchlauf kostet, nicht die Zahl der Treffer. Die Wrapper
+        hängen nur an diesem Verzeichnis und sterben mit ``refresh`` über den Verweiszähler (unschädlich,
+        Konventionen „Fremde Wrapper festhalten“).
+        """
+        out = {QAction: ({}, set()), QMenu: ({}, set())}
+        for obj in window.findChildren(QObject):
+            cls = QAction if isinstance(obj, QAction) else QMenu if isinstance(obj, QMenu) else None
+            name = obj.objectName() if cls is not None else None
+            if not name:
+                continue
+            index, twice = out[cls]
+            if name in index:
+                twice.add(name)
+            else:
+                index[name] = obj
+        return out
 
     def theme_icon(self, name):
         if not name:
@@ -162,19 +222,24 @@ class ActionResolver(object):
             res = unavailable(tr("Error while resolving: %s") % exc)
         if command.icon:
             res.icon = self.theme_icon(command.icon)
+        if res.shortcut is None and self.shortcuts is not None:
+            res.shortcut = self.shortcuts.text(command.id)    # vom Nutzer vergebenes Kürzel (Stellvertreter)
         if res.available:
             self._cache[command.id] = res
         return res
 
-    @staticmethod
-    def _stale(command, res):
-        """Gemerktes Ergebnis, dessen Quelle inzwischen gelöscht ist."""
+    def _stale(self, command, res):
+        """Gemerktes Ergebnis, dessen Quelle inzwischen gelöscht ist (oder nicht mehr die aktive Tabelle)."""
         if res.action is not None and not alive(res.action):
             return True
         if res.menu is not None and not alive(res.menu):
             return True
         if res.source is not None and not alive(res.source):
             return True
+        if command.source.type == "table_action":
+            from .table_watch import table_dialog
+            view = self.tables.active if self.tables is not None else None
+            return view is None or not alive(view) or table_dialog(view) is not res.source
         if command.source.type == "processing":
             return QgsApplication.processingRegistry().algorithmById(command.source.get("algorithm")) is None
         return False
@@ -186,6 +251,14 @@ class ActionResolver(object):
             return False
         del self._cache[command.id]
         return True
+
+    def version(self, command):
+        """Stand, mit dem ein Eintrag sein Ergebnis gemerkt hat; ändert er sich, löst der Eintrag neu auf."""
+        return self.epoch, (self.table_epoch if command.source.type == "table_action" else 0)
+
+    def table_changed(self):
+        """Andere Attributtabelle aktiv: Tabellenbefehle lösen beim nächsten Abgleich neu auf."""
+        self.table_epoch += 1
 
     def forget(self, command_ids):
         """Gemerkte Ergebnisse verwerfen (Plugin hat Aktionen durch gleichnamige ersetzt).
@@ -202,15 +275,18 @@ class ActionResolver(object):
     def clear(self):
         self._cache.clear()
         self._actions = None
+        self._nested.clear()
         self.env.close()
 
     def _from_action(self, act):
         seq = act.shortcut()
-        return Resolved(action=act, icon=act.icon(), qgis_text=clean_text(act.text()),
+        return Resolved(action=act, icon=act.icon(), qgis_text=display_text(act.text()),
                         shortcut=seq.toString(QKeySequence.SequenceFormat.NativeText) if not seq.isEmpty() else None)
 
     def _resolve_qgis_action(self, command):
         name = command.source.get("object_name")
+        if name in CRASHING_ACTIONS:
+            return unavailable(tr("QGIS action %s is blocked: triggering it crashes QGIS") % name)
         act = self.find_action(name)
         if act is None:
             return unavailable(tr("QGIS action %s not found") % name)
@@ -231,7 +307,7 @@ class ActionResolver(object):
         if following is None or following.menu() is None:
             return unavailable(tr("Layout item %s not available") % command.source.get("item"))
         sub = following.menu()
-        return Resolved(menu=sub, icon=sub.icon(), qgis_text=clean_text(sub.title()))
+        return Resolved(menu=sub, icon=sub.icon(), qgis_text=display_text(sub.title()))
 
     def _resolve_designer_edit(self, command):
         act = _edit_action(self.window, command.source.get("role"))
@@ -239,9 +315,46 @@ class ActionResolver(object):
             return unavailable(tr("QGIS action %s not found") % command.source.get("role"))
         return self._from_action(act)
 
+    def _resolve_table_action(self, command):
+        """Aktion im Fenster der zuletzt aktiven Attributtabelle; wirkt auf deren Layer.
+
+        Wechselt die Tabelle, erkennt ``_stale`` gemerkte Ergebnisse als veraltet; Einträge im Ribbon
+        lösen über ``version`` neu auf (``table_changed``, vom Plugin bei ``TableWatch.activeChanged``).
+        """
+        from .table_watch import table_dialog
+        view = self.tables.active if self.tables is not None else None
+        dialog = table_dialog(view) if view is not None and alive(view) else None
+        if dialog is None:
+            return unavailable(tr("No attribute table active"))
+        name = command.source.get("object_name")
+        act = dialog.findChild(QAction, name, Qt.FindChildOption.FindDirectChildrenOnly) or dialog.findChild(
+            QAction, name)
+        if act is None:
+            return unavailable(tr("QGIS action %s not found") % name)
+        res = self._from_action(act)
+        res.source = dialog
+        return res
+
+    def _resolve_qgis_shape(self, command):
+        """Formwerkzeug: Aktion mit ``data() == id`` in der Formen-Leiste, ausgelöst über ihren Knopf.
+
+        ``source`` ist der Knopf: Baut QGIS die Leiste neu auf, ist er gelöscht und ``_stale`` löst neu auf.
+        """
+        shape_id = command.source.get("id")
+        found = shape_action(self.window, shape_id)
+        if found is None:
+            return unavailable(tr("Shape tool %s not found") % shape_id)
+        button, act = found
+        res = self._from_action(act)
+        res.callback = lambda: fire_shape(button, act)
+        res.source = button
+        return res
+
     def _resolve_plugin_action(self, command):
         name = command.source.get("object_name")
         plugin = command.source.get("plugin")
+        if name in CRASHING_ACTIONS:
+            return unavailable(tr("QGIS action %s is blocked: triggering it crashes QGIS") % name)
         act = self.find_action(name)
         if act is None:
             act = _plugin_attribute_action(plugin, name)
@@ -258,16 +371,12 @@ class ActionResolver(object):
 
     def _resolve_qgis_menu(self, command):
         name = command.source.get("object_name")
-        mw = self.window
-        # Erst in der Menüleiste suchen: rekursiv über das ganze Hauptfenster
-        # kostete im echten QGIS 6 ms je Menü
-        bar = mw.menuBar() if hasattr(mw, "menuBar") else None
-        menu = bar.findChild(QMenu, name) if bar is not None else None
-        if menu is None:
-            menu = mw.findChild(QMenu, name)
+        # Verzeichnis statt Einzelsuche: rekursiv über das ganze Hauptfenster kostete im echten QGIS
+        # 6 ms je Menü, und ein fehlendes Menü wurde bei jedem Auflösen erneut gesucht
+        menu = self._find_nested(QMenu, name)
         if menu is None:
             return unavailable(tr("QGIS menu %s not found") % name)
-        return Resolved(menu=menu, icon=menu.icon(), qgis_text=clean_text(menu.title()))
+        return Resolved(menu=menu, icon=menu.icon(), qgis_text=display_text(menu.title()))
 
     def _resolve_dock(self, command):
         name = command.source.get("object_name")
@@ -276,7 +385,7 @@ class ActionResolver(object):
                 or mw.findChild(QDockWidget, name))
         if dock is None:
             return unavailable(tr("Panel %s not found") % name)
-        title = clean_text(dock.windowTitle())
+        title = display_text(dock.windowTitle())
         if command.source.get("modus") == "zeigen":
             # Nur öffnen und nach vorn holen; ein zweiter Klick schließt nicht.
             def show():
@@ -373,10 +482,11 @@ class ActionResolver(object):
         if isinstance(result, QMenu):
             # Eigenes Menü: wird wie ein QGIS-Menü eingehängt
             return Resolved(menu=result, icon=result.icon())
+        shortcut = self.shortcuts.text(command.id) if self.shortcuts is not None else None
         if isinstance(result, QAction):
             # Eigene Aktion mit Zustand: wird wie eine QGIS-Aktion gespiegelt
-            return Resolved(action=result, icon=result.icon())
-        return Resolved(callback=result)
+            return Resolved(action=result, icon=result.icon(), shortcut=shortcut)
+        return Resolved(callback=result, shortcut=shortcut)
 
     # Ausführen
     def trigger(self, command):
@@ -385,7 +495,7 @@ class ActionResolver(object):
             if self.extensions is not None and command.source.type == "extension":
                 self.extensions.schedule()
             return False
-        if res.action is not None:
+        if res.action is not None and res.callback is None:
             return self.call(command, res.action.trigger)
         if res.callback is not None:
             return self.call(command, res.callback)
@@ -421,6 +531,18 @@ class ActionResolver(object):
         self.iface.messageBar().pushMessage(
             LOG_TAG, tr("“%s” failed: %s") % (command.label, exc),
             level=Qgis.MessageLevel.Critical, duration=6)
+
+
+def _inside(obj, window):
+    """Lebt ``obj`` noch und hängt es (über seine Eltern) noch am Fenster?"""
+    if not alive(obj):
+        return False
+    parent = obj.parent()
+    while parent is not None:
+        if parent is window:
+            return True
+        parent = parent.parent()
+    return False
 
 
 def _item_registry():
@@ -501,6 +623,34 @@ def _edit_action(window, role):
     if len(unnamed) == len(DESIGNER_EDIT_ROLES):
         return unnamed[DESIGNER_EDIT_ROLES.index(role)]
     return None
+
+
+def shape_action(window, shape_id):
+    """(Knopf, Aktion) des Formwerkzeugs ``shape_id`` in der Formen-Leiste oder None.
+
+    Die Knöpfe haben keinen objectName; die Aktionen liegen in ihrem Menü oder als Standardaktion.
+    """
+    bar = window.findChild(QToolBar, SHAPE_TOOLBAR) if shape_id else None
+    if bar is None:
+        return None
+    for button in bar.findChildren(QToolButton):
+        acts = list(button.actions())
+        if button.menu() is not None:
+            acts += button.menu().actions()
+        if button.defaultAction() is not None:
+            acts.append(button.defaultAction())
+        for act in acts:
+            if act.data() == shape_id:
+                return button, act
+    return None
+
+
+def fire_shape(button, act):
+    """Formwerkzeug wählen wie in QGIS: Die Aktion wird Standardaktion ihres Knopfs, dann ein Klick darauf."""
+    if not act.isEnabled() or act.isChecked():
+        return   # angehakt = schon gewählt; ein Klick darauf hakte die Form in QGIS ab
+    button.setDefaultAction(act)
+    button.click()
 
 
 def _plugin_attribute_action(plugin, name):

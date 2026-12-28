@@ -38,7 +38,7 @@ from . import customization as cz
 from . import extensions as ext
 from .conditions import FIELD_CAPS, ITEM_KINDS, LAYER_KINDS, Snapshot, all_true
 from .model import CommandRef, Menu, Row, Split, iter_commands
-from .i18n import tr
+from ..kit.i18n import tr
 
 HISTORY_LIMIT = 200
 
@@ -170,6 +170,17 @@ def _clamp(index, length):
 
 
 # Einträge
+def _fresh_own(arr, items):
+    """Eigene Dropdowns in ``items`` (Kopien) bekommen eine neue ID, wenn ihre schon vergeben ist."""
+    given = set()
+    for item in items:
+        if item.own is not None and (cz.find_own(arr, item.own.id) is not None or item.own.id in given):
+            item.own.id = cz.new_own_id(arr, given)
+        if item.own is not None:
+            given.add(item.own.id)
+    return items
+
+
 def insert_item(arr, base, tab_id, gi, index, item):
     """Eintrag an ``index`` in die Gruppe einfügen. -> ``Place``."""
     group = group_at(arr, tab_id, gi)
@@ -178,7 +189,7 @@ def insert_item(arr, base, tab_id, gi, index, item):
         raise EditError(hint)
     items = cz.make_personal(base, group)
     index = _clamp(index, len(items))
-    items.insert(index, copy.deepcopy(item))
+    items.insert(index, _fresh_own(arr, [copy.deepcopy(item)])[0])
     cz.normalize(base, group)
     return Place(tab_id, gi, index)
 
@@ -258,7 +269,7 @@ def new_group(arr, base, tab_id, index=None, label=cz.NEW_GROUP_LABEL, item=None
     index = _clamp(index, len(tab.groups))
     entry = cz.GroupEntry(id=cz.new_id(cz.CUSTOM_GROUP_PREFIX, cz._taken(arr, base)), label=label)
     if item is not None:
-        entry.items.append(copy.deepcopy(item))
+        entry.items.append(_fresh_own(arr, [copy.deepcopy(item)])[0])
     tab.groups.insert(index, entry)
     return Place(tab_id, index)
 
@@ -340,6 +351,7 @@ def move_group(arr, base, tab_id, gi, dst_tab, index):
     else:
         moved = copy.deepcopy(group)
         moved.visible = True
+        _fresh_own(arr, moved.items or [])
     if moved.custom and moved.id in {g.id for g in target.groups}:
         moved.id = cz.new_id(cz.CUSTOM_GROUP_PREFIX, cz._taken(arr, base))
     target.groups.insert(index, moved)
@@ -543,6 +555,12 @@ def remove_commands(arr, base, qat, ids):
             items = cz.make_personal(base, g)
             items[:] = [i for i in items if i.command not in ids and not top_commands(base, i) & ids]
             cz.normalize(base, g)
+    for _t, g, item in list(cz.iter_own(arr)):
+        kept = [c for c in item.own.items if c not in ids]
+        if kept != item.own.items:
+            item.own.items = kept
+            if not kept and item.own.form != "split":
+                g.items.remove(item)
     for gid in list(arr.galleries):
         kept = [c for c in arr.galleries[gid] if c not in ids]
         if kept != arr.galleries[gid]:
@@ -561,6 +579,148 @@ def remove_commands(arr, base, qat, ids):
     if not ids & set(current):
         return qat
     return [c for c in current if c not in ids]
+
+
+# Eigene Dropdowns (Split, Menü oder Galerie aus einem einzelnen Button)
+
+
+def own_at(arr, base, place):
+    """(Gruppe, Eintrag) am Ort; der Eintrag muss ein eigenes Dropdown sein."""
+    group = group_at(arr, place.tab, place.group)
+    items = cz.group_items(base, group)
+    if place.item is None or not 0 <= place.item < len(items) or items[place.item].own is None:
+        raise EditError(tr("This item is not a custom dropdown."))
+    return group, items[place.item]
+
+
+def can_make_dropdown(base, item):
+    """None, wenn der Eintrag zum eigenen Dropdown werden kann, sonst der Hinweis."""
+    if item.own is not None:
+        return None
+    if item.element is not None:
+        return tr("Only a single button can become a dropdown.")
+    cmd = base.commands.get(item.command)
+    if cmd is None or not cz.gallery_item_allowed(cmd):
+        return tr("Only a single button can become a dropdown (no controls or galleries).")
+    return None
+
+
+def make_dropdown(arr, base, place, form):
+    """Einzelnen Button zum eigenen Dropdown der Form ``form`` machen. -> ``Place``.
+
+    Split: der Button bleibt Hauptbefehl, die Liste darunter ist zunächst leer. Menü und Galerie:
+    der Befehl ist der erste Eintrag, Beschriftung und Icon kommen zunächst von ihm.
+    Ist der Eintrag schon ein eigenes Dropdown, wechselt nur die Form.
+    """
+    if form not in cz.OWN_FORMS:
+        raise EditError(tr("Invalid dropdown form."))
+    group = group_at(arr, place.tab, place.group)
+    items = cz.make_personal(base, group)
+    if place.item is None or not 0 <= place.item < len(items):
+        raise EditError(tr("This item does not exist."))
+    item = items[place.item]
+    if item.own is not None:
+        return set_dropdown_form(arr, base, place, form)
+    hint = can_make_dropdown(base, item)
+    if hint:
+        raise EditError(hint)
+    own = cz.OwnDropdown(id=cz.new_own_id(arr), form=form)
+    if form == "split":
+        own.command = item.command
+    else:
+        own.items = [item.command]
+        own.label = base.commands[item.command].label
+        own.icon = item.command
+    item.own, item.command = own, None
+    return place
+
+
+def set_dropdown_form(arr, base, place, form):
+    """Form eines eigenen Dropdowns wechseln; Einträge, Beschriftung und Icon bleiben erhalten."""
+    if form not in cz.OWN_FORMS:
+        raise EditError(tr("Invalid dropdown form."))
+    _group, item = own_at(arr, base, place)
+    own = item.own
+    if own.form == form:
+        return place
+    if own.form == "split":
+        # Hauptbefehl wird erster Eintrag; Beschriftung und Icon von ihm
+        own.items = [own.command] + [c for c in own.items if c != own.command]
+        own.label = own.label or cz.own_label(base, cz.OwnDropdown(id="", form="split", command=own.command))
+        own.icon = own.icon or own.command
+        own.command = None
+    elif form == "split":
+        ids = [c for c in own.items if c in base.commands]
+        if not ids:
+            raise EditError(tr("The dropdown has no items."))
+        main = own.icon if own.icon in ids else ids[0]
+        own.command = main
+        own.items = [c for c in own.items if c != main]
+    own.form = form
+    return place
+
+
+def rename_dropdown(arr, base, place, label):
+    """Beschriftung eines eigenen Menüs bzw. einer eigenen Galerie."""
+    _group, item = own_at(arr, base, place)
+    if item.own.form == "split":
+        raise EditError(tr("A dropdown shows the label of its main command."))
+    label = label.strip()
+    if not label:
+        raise EditError(tr("The label must not be empty."))
+    item.own.label = label
+    return place
+
+
+def set_dropdown_icon(arr, base, place, command_id):
+    """Icon eines eigenen Menüs bzw. einer eigenen Galerie: Icon dieses Eintrags."""
+    _group, item = own_at(arr, base, place)
+    if item.own.form == "split" or command_id not in item.own.items:
+        raise EditError(tr("The icon must come from an item of the dropdown."))
+    item.own.icon = command_id
+    return place
+
+
+def set_dropdown_columns(arr, base, place, columns):
+    _group, item = own_at(arr, base, place)
+    if item.own.form != "gallery" or columns not in cz.OWN_COLUMNS:
+        raise EditError(tr("Invalid number of columns."))
+    item.own.columns = columns
+    return place
+
+
+def unmake_dropdown(arr, base, place, keep_items=True):
+    """Eigenes Dropdown wieder zu einem einzelnen Button machen. -> ``Place`` des Buttons.
+
+    Der Button ist der Hauptbefehl (Split) bzw. der Eintrag mit dem Icon. ``keep_items``: die übrigen
+    Einträge als eigene Buttons dahinter einfügen (soweit sie nicht schon in der Gruppe stehen).
+    """
+    group, item = own_at(arr, base, place)
+    own = item.own
+    ids = [c for c in ([own.command] if own.form == "split" else []) + own.items if c in base.commands]
+    if not ids:
+        raise EditError(tr("The dropdown has no items."))
+    main = own.command if own.form == "split" else (own.icon if own.icon in ids else ids[0])
+    items = group.items
+    present = set()
+    for i, other in enumerate(items):
+        if i != place.item:
+            present |= top_commands(base, other)
+    if main in present:
+        # Der Button steht schon in der Gruppe: anderen Eintrag nehmen, sonst geht es nicht
+        main = next((c for c in ids if c not in present), None)
+        if main is None:
+            raise EditError(tr("All items of the dropdown are already in this group."))
+    items[place.item] = cz.ItemEntry(main, item.size if item.size in cz.SIZES else "large")
+    present.add(main)
+    index = place.item + 1
+    for cid in ids:
+        if keep_items and cid != main and cid not in present:
+            items.insert(index, command_item(base, cid))
+            present.add(cid)
+            index += 1
+    cz.normalize(base, group)
+    return place
 
 
 # Verlauf
@@ -631,6 +791,23 @@ class Editor(object):
         self._undo.append((label, self._state()))
         self._restore(state)
         return label
+
+    def drop_last(self):
+        """Letzten Schritt verwerfen, ohne ihn wiederholbar zu machen (abgebrochenes Anlegen)."""
+        if not self._undo:
+            return None
+        label, state = self._undo.pop()
+        self._restore(state)
+        return label
+
+    def squash(self, count, label):
+        """Die letzten ``count`` Schritte zu einem zusammenfassen (z. B. Dropdown anlegen und befüllen)."""
+        if count < 2 or len(self._undo) < count:
+            return False
+        first = self._undo[-count][1]
+        del self._undo[-count:]
+        self._undo.append((label, first))
+        return True
 
     @property
     def dirty(self):
@@ -792,9 +969,29 @@ class Editor(object):
         label = dropdown_label(self.base, ("menu", key))
         return self.run(tr("Customize dropdown “%s”") % label, cz.set_menu_ids, self.arr, self.base, key, ids)
 
+    def set_own_items(self, own_id, ids):
+        """Einträge eines eigenen Dropdowns setzen (Menü und Galerie brauchen mindestens einen)."""
+        found = cz.find_own(self.arr, own_id)
+        if found is None:
+            raise EditError(tr("This dropdown does not exist."))
+        own = found[1].own
+        ids = [c for c in (ids or []) if c != own.command]
+        if any(c not in self.base.commands or not cz.gallery_item_allowed(self.base.commands[c]) for c in ids):
+            raise EditError(tr("Only buttons can go into a dropdown (no controls, galleries or menus)."))
+        if not ids:
+            raise EditError(tr("A dropdown needs at least one item."))
+        label = self.dropdown_label(("own", own_id))
+        return self.run(tr("Customize dropdown “%s”") % label, cz.set_dropdown_ids, self.arr, self.base,
+                        ("own", own_id), ids)
+
     def set_dropdown(self, target, ids):
         kind, key = target
+        if kind == "own":
+            return self.set_own_items(key, ids)
         return self.set_gallery(key, ids) if kind == "gallery" else self.set_menu(key, ids)
+
+    def dropdown_label(self, target):
+        return dropdown_label(self.base, target, self.arr)
 
     def can_add_to_dropdown(self, target, command_id):
         """Grund, warum der Befehl nicht ins Dropdown kann; None = geht."""
@@ -805,35 +1002,90 @@ class Editor(object):
             return tr("Only buttons can go into a dropdown (no controls, galleries or menus).")
         if command_id in self.dropdown_ids(target):
             return tr("“%s” is already in this dropdown.") % cmd.label
+        if target[0] == "own":
+            found = cz.find_own(self.arr, target[1])
+            if found is not None and found[1].own.command == command_id:
+                return tr("“%s” is already in this dropdown.") % cmd.label
         return None
 
     def add_to_dropdown(self, target, command_id):
-        """Befehl ans Ende eines Dropdowns (Galerie oder Split/Menü) hängen."""
+        """Befehl ans Ende eines Dropdowns (Galerie, Split/Menü oder eigenes Dropdown) hängen."""
         hint = self.can_add_to_dropdown(target, command_id)
         if hint:
             raise EditError(hint)
         ids = self.dropdown_ids(target) + [command_id]
         label = self.base.commands[command_id].label
-        return self.run(tr("“%s” into “%s”") % (label, dropdown_label(self.base, target)),
-                        cz.set_gallery_ids if target[0] == "gallery" else cz.set_menu_ids,
-                        self.arr, self.base, target[1], ids)
+        return self.run(tr("“%s” into “%s”") % (label, self.dropdown_label(target)),
+                        cz.set_dropdown_ids, self.arr, self.base, target, ids)
 
     def move_into_dropdown(self, place, target):
         """Einzelnen Befehl einer Gruppe ins Dropdown verschieben (ein Schritt)."""
         item = self.item(place)
-        if item.element is not None:
+        if item.element is not None or item.own is not None:
             raise EditError(tr("Only single commands can go into a dropdown."))
         hint = self.can_add_to_dropdown(target, item.command)
         if hint:
             raise EditError(hint)
         ids = self.dropdown_ids(target) + [item.command]
-        setter = cz.set_gallery_ids if target[0] == "gallery" else cz.set_menu_ids
+        title = self.dropdown_label(target)
 
         def op():
+            # Erst eintragen (das eigene Dropdown wird über seine ID gefunden), dann entfernen
+            cz.set_dropdown_ids(self.arr, self.base, target, ids)
             remove_item(self.arr, self.base, place)
-            setter(self.arr, self.base, target[1], ids)
         label = self.base.commands[item.command].label
-        return self.run(tr("“%s” into “%s”") % (label, dropdown_label(self.base, target)), op)
+        return self.run(tr("“%s” into “%s”") % (label, title), op)
+
+    # Eigene Dropdowns
+    def make_dropdown(self, place, form):
+        item = self.item(place)
+        text = {"split": tr("“%s” as dropdown"), "menu": tr("“%s” as menu"),
+                "gallery": tr("“%s” as gallery")}.get(form, "%s")
+        return self.run(text % cz.item_label(self.base, item), make_dropdown, self.arr, self.base, place, form)
+
+    def combine(self, place, form, command_id, src=None):
+        """Befehl auf einen einfachen Button ablegen: daraus ein eigenes Dropdown mit beiden (ein Schritt).
+
+        ``src``: Ort des Befehls in einer Gruppe, wenn er von dort kommt (wird dort entfernt).
+        """
+        item = self.item(place)
+        hint = can_make_dropdown(self.base, item)
+        if hint:
+            raise EditError(hint)
+        cmd = self.base.commands.get(command_id)
+        if cmd is None or not cz.gallery_item_allowed(cmd):
+            raise EditError(tr("Only buttons can go into a dropdown (no controls, galleries or menus)."))
+        if command_id == item.command:
+            raise EditError(tr("“%s” is already in this dropdown.") % cmd.label)
+        if src is not None and (src == place or self.item(src).command != command_id
+                                or self.item(src).element is not None):
+            raise EditError(tr("Only single commands can go into a dropdown."))
+
+        def op():
+            make_dropdown(self.arr, self.base, place, form)
+            target = cz.dropdown_of(self.base, items_at(self.arr, self.base, place.tab, place.group)[place.item])
+            cz.set_dropdown_ids(self.arr, self.base, target, cz.dropdown_ids(self.arr, self.base, target)
+                                + [command_id])
+            if src is not None:
+                remove_item(self.arr, self.base, src)
+                if (src.tab, src.group) == (place.tab, place.group) and src.item < place.item:
+                    return Place(place.tab, place.group, place.item - 1)
+            return place
+        return self.run(tr("“%s” and “%s” as dropdown") % (cz.item_label(self.base, item), cmd.label), op)
+
+    def rename_dropdown(self, place, label):
+        return self.run(tr("Rename dropdown"), rename_dropdown, self.arr, self.base, place, label)
+
+    def set_dropdown_icon(self, place, command_id):
+        return self.run(tr("Change icon"), set_dropdown_icon, self.arr, self.base, place, command_id)
+
+    def set_dropdown_columns(self, place, columns):
+        return self.run(tr("Change columns"), set_dropdown_columns, self.arr, self.base, place, columns)
+
+    def unmake_dropdown(self, place, keep_items=True):
+        item = self.item(place)
+        return self.run(tr("“%s” as single button") % cz.item_label(self.base, item), unmake_dropdown,
+                        self.arr, self.base, place, keep_items)
 
     # Ganzes
     def reset_all(self):
@@ -861,9 +1113,12 @@ class Editor(object):
         return cz.problems(self.arr)
 
 
-def dropdown_label(base, target):
-    """Beschriftung des Elements zu einem Dropdown-Ziel."""
+def dropdown_label(base, target, arr=None):
+    """Beschriftung des Elements zu einem Dropdown-Ziel (eigene Dropdowns brauchen ``arr``)."""
     kind, key = target
+    if kind == "own":
+        found = cz.find_own(arr, key) if arr is not None else None
+        return cz.own_label(base, found[1].own) if found is not None else key
     if kind == "gallery":
         return base.commands[key].label
     element = cz.menus(base)[key]
@@ -874,7 +1129,9 @@ def describe(base, item, place_text=None):
     """Zugänglicher Name einer Kachel: „Puffer, groß, Gruppe Geoverarbeitung“."""
     parts = [cz.item_label(base, item)]
     element = cz.item_element(base, item)
-    if isinstance(element, Split):
+    if item.own is not None and item.own.form == "gallery":
+        parts.append(tr("gallery"))
+    elif isinstance(element, Split):
         parts.append(tr("split button"))
     elif isinstance(element, Menu):
         parts.append(tr("menu"))

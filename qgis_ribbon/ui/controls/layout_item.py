@@ -24,7 +24,7 @@ from qgis.gui import (QgsBlendModeComboBox, QgsColorButton, QgsDoubleSpinBox, Qg
 from qgis.PyQt.QtCore import Qt
 from qgis.PyQt.QtWidgets import QCheckBox, QComboBox, QFileDialog, QFontComboBox, QLineEdit, QSlider, QStyle
 
-from ...core.i18n import tr
+from ...kit.i18n import tr
 from ...qgis_integration import custom_commands, layer_ops, layout_ops, layout_output, layout_state
 from ...qgis_integration.layout_ops import MIXED
 from .custom import EDITOR_WIDTHS, OPACITY_SLIDER_MIN, LayerControl, _factory, format_size, parse_size
@@ -750,7 +750,13 @@ class ScaleBarFontControl(KindControl):
         return w
 
     def read(self, items):
-        self.editor.setTextFormat(items[0].textFormat())
+        text_format = items[0].textFormat()
+        self.editor.setTextFormat(text_format)
+        light = text_format.color().lightness() > 160      # helle Schrift braucht dunklen Grund (theme.py)
+        if self.editor.property("light_text") != light:
+            self.editor.setProperty("light_text", light)
+            self.editor.style().unpolish(self.editor)
+            self.editor.style().polish(self.editor)
 
 
 # Bild
@@ -1098,7 +1104,7 @@ class AtlasControl(PrintLayoutControl):
         return self.atlas() is not None and (not self.needs_layer or self.coverage() is not None)
 
     def change_atlas(self, change):
-        self.apply(lambda layout: change(layout.atlas()))
+        self.apply(lambda layout: change(layout.atlas()))     # Objekte neu: layout_output.AtlasFollower
 
 
 class AtlasLayerControl(AtlasControl):

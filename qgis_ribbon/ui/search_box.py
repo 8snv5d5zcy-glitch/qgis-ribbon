@@ -21,28 +21,36 @@ können auch sonst verschwinden (neu aufgebaute Menüs); trifft die Suche auf ei
 gelöschte Aktion, baut sie den Index neu, und tote Treffer fallen still weg.
 Die Funktionen des Ribbons (Häkchen von Darstellung, Menüleiste …) werden bei
 jedem Fokus neu gelesen.
+Leeres Feld mit Fokus: „Zuletzt verwendet“ (``recent``, Schlüssel aus ``core.search.entry_key``,
+gemerkt vom ``RibbonWidget`` nach jedem Auslösen; QGIS-Aktionen und Ribbon-Funktionen aus der
+Suche meldet ``used``). Verwaiste Plugin-Befehle und verschwundene Einträge fallen weg; ein
+Werkzeug erscheint, sobald die Werkzeuge im Index sind.
 """
 
 import time
 
 from qgis.core import QgsApplication
 from qgis.PyQt.QtCore import QModelIndex, QPoint, QRect, QRectF, Qt, QTimer, pyqtSignal
-from qgis.PyQt.QtGui import QColor, QPainter, QPalette, QPen, QStandardItem, QStandardItemModel
+from qgis.PyQt.QtGui import QColor, QFont, QPainter, QPalette, QPen, QStandardItem, QStandardItemModel
 from qgis.PyQt.QtWidgets import (QApplication, QCompleter, QLineEdit, QStyle, QStyledItemDelegate,
                                  QStyleOptionViewItem, QToolBar, QToolButton, QWidgetAction)
 
+from ..core import labels
 from ..core import extensions as ext
-from ..core.search import (PATH_SEP, TIER_ACTION, Entry, SearchIndex, algorithm_entries, placed_tools,
-                           pool_entries, ribbon_entries)
+from ..core.search import (PATH_SEP, TIER_ACTION, Entry, SearchIndex, algorithm_entries, entry_key, placed_tools,
+                           pool_entries, recent_entries, ribbon_entries)
 from ..core.text import plain_text
 from ..qgis_integration.action_resolver import clean_text
-from ..qgis_integration.signals import alive as qt_alive
-from . import icons, keys, theme
-from ..core.i18n import tr
+from ..kit.signals import alive as qt_alive
+from ..kit import activation_guard, theme
+from . import icons, keys
+from ..kit.i18n import tr
+from ..kit import lifetime
 
 PLACEHOLDER = tr("Search commands")
 HINT = keys.text("Alt") + " Q"   # KeyTip-Hinweis rechts im leeren Feld
 WIDTH = 220
+PLACEHOLDER_START = 36  # Lupe und Innenabstand links vor dem Platzhalter
 NARROW = 140        # Suchfeld bei wenig Platz (Tabs zuerst)
 POPUP_WIDTH = 460   # Mindestbreite der Trefferliste
 LIMIT = 15
@@ -209,8 +217,9 @@ class SearchBox(QLineEdit):
 
     executed = pyqtSignal()
     focusLost = pyqtSignal()
+    used = pyqtSignal(str)      # Schlüssel einer ausgelösten QGIS-Aktion oder Ribbon-Funktion (Zuletzt verwendet)
 
-    def __init__(self, ribbon, ctx, run, can_run, parent=None, functions=None):
+    def __init__(self, ribbon, ctx, run, can_run, parent=None, functions=None, recent=None):
         QLineEdit.__init__(self, parent)
         self.setObjectName("ribbon_search")
         self.setPlaceholderText(PLACEHOLDER)
@@ -223,6 +232,7 @@ class SearchBox(QLineEdit):
         self._run = run
         self._can_run = can_run
         self._functions = functions
+        self._recent = recent       # -> Schlüssel der zuletzt verwendeten Befehle (neuester zuerst)
         self._function_menu = None
         self._function_entries = []
         self.index = None
@@ -263,10 +273,12 @@ class SearchBox(QLineEdit):
             self._placed = {e.ref[0].id for e in entries}
             self._known = placed_tools(entries)
             entries += pool_entries(self._ribbon, self._placed)
-            # Plugin-Befehle mit Ort: ihre Aktion nicht noch einmal als QGIS-Aktion
+            self._name_entries(entries)
+            # Plugin-Befehle und Formwerkzeuge mit Ort: ihre Aktion nicht noch einmal als QGIS-Aktion
+            # (Formaktionen haben keinen objectName und lösen über ``trigger()`` nichts aus)
             seen = set()
             for e in entries:
-                if e.ref[0].source.type == "extension":
+                if e.ref[0].source.type in ("extension", "qgis_shape"):
                     act = self._ctx.resolver.resolve(e.ref[0]).action
                     if act is not None:
                         seen.add(id(act))
@@ -284,6 +296,19 @@ class SearchBox(QLineEdit):
             while not self._with_tools:
                 self._tool_step()
         return self.index
+
+    def _name_entries(self, entries):
+        """Ribbon-Befehle unter der gewählten Beschriftung zeigen und unter allen Namen finden."""
+        mode = self._ctx.label_mode
+        for e in entries:
+            cmd = e.ref[0]
+            if not labels.has_qgis_name(cmd):
+                continue
+            qgis_text = self._ctx.resolver.resolve(cmd).qgis_text
+            if not qgis_text:
+                continue
+            shown = labels.shown(cmd.label, qgis_text, cmd.qgis_short, mode)
+            e.relabel(shown, " ".join(t for t in (cmd.label, qgis_text, cmd.qgis_short) if t and t != shown))
 
     def _runtime_entries(self, seen):
         """Befehle der Plugins ohne Ort im Ribbon, deren Aktion die Suche sonst nirgends findet."""
@@ -306,7 +331,7 @@ class SearchBox(QLineEdit):
         old = self._function_menu
         self._function_menu = self._functions()
         if old is not None and qt_alive(old):
-            old.deleteLater()
+            lifetime.dispose(old)
         return function_entries(self._function_menu) if self._function_menu is not None else []
 
     def _refresh_functions(self):
@@ -328,11 +353,13 @@ class SearchBox(QLineEdit):
         if not self._pending:
             self._with_tools = True
             self._pending = None
+            if self.showing_recent():
+                self.show_recent()          # zuletzt verwendete Werkzeuge sind jetzt im Index
         ms = (time.perf_counter() - start) * 1000.0
         self.tools_ms = ms if self.tools_ms is None else max(self.tools_ms, ms)
 
     def _add_tools(self):
-        if self.index is not None and not self._with_tools:
+        if self.index is not None and self.tools is not None and not self._with_tools:   # Timer nach dem Abbau
             self._tool_step()
             if not self._with_tools:
                 self._tool_timer.start()
@@ -352,6 +379,9 @@ class SearchBox(QLineEdit):
         w = fm.horizontalAdvance(HINT) + 10
         h = fm.height() + 2
         rect = QRectF(self.width() - w - 10, (self.height() - h) / 2.0, w, h)
+        if PLACEHOLDER_START + self.fontMetrics().horizontalAdvance(PLACEHOLDER) > rect.left():
+            painter.end()       # schmales Feld: die Marke läge auf dem Platzhalter
+            return
         pen = QPen(theme.color("bord"))
         pen.setWidthF(1.0)
         painter.setPen(pen)
@@ -367,6 +397,9 @@ class SearchBox(QLineEdit):
         self.build_index(tools=False)
         if not self._with_tools:
             self._tool_timer.start()
+        # nicht, wenn nur die Trefferliste zuging (nach einer Wahl käme die Liste sonst wieder)
+        if not self.text() and event.reason() != Qt.FocusReason.PopupFocusReason:
+            self.show_recent()
 
     def focusOutEvent(self, event):  # noqa: N802 (Qt)
         QLineEdit.focusOutEvent(self, event)
@@ -399,9 +432,54 @@ class SearchBox(QLineEdit):
         self.last_ms = (time.perf_counter() - start) * 1000.0
         return hits
 
+    def recent(self):
+        """Zuletzt verwendete Einträge (ohne verwaiste Plugin-Befehle und verschwundene Aktionen)."""
+        keys = self._recent() if self._recent is not None else []
+        if not keys:
+            return []
+        entries = self.build_index(tools=False).entries
+        return recent_entries(keys, entries, skip=lambda e: not alive(e) or (
+            e.ribbon and ext.is_placeholder(e.ref[0])))
+
+    def showing_recent(self):
+        return (not self.text() and self.model.rowCount() > 0
+                and self.model.item(0).data(ROLE_ENTRY) is None and self.completer.popup().isVisible())
+
+    def show_recent(self):
+        """Leeres Feld: Überschrift „Zuletzt verwendet“ und die Einträge; ohne Einträge keine Liste."""
+        self.model.clear()
+        hits = self.recent()
+        if not hits:
+            self.completer.popup().hide()
+            return
+        head = QStandardItem(tr("Recently used"))
+        font = QFont(self.font())
+        font.setBold(True)
+        head.setFont(font)
+        head.setFlags(Qt.ItemFlag.ItemIsEnabled)          # nicht wählbar, nicht auslösbar
+        self.model.appendRow(head)
+        self._fill(hits)
+        self.completer.complete(self.popup_rect())
+        # Qt rechnet die Höhe der Liste mit der ersten Zeile; die Überschrift ohne Icon ist niedriger
+        popup = self.completer.popup()
+        rows = popup.model().rowCount()
+        height = sum(popup.sizeHintForRow(r) for r in range(rows)) + 2 * popup.frameWidth()
+        if height > popup.height():
+            popup.resize(popup.width(), height)
+
     def update_results(self, text):
+        if not text:
+            self.show_recent()
+            return
         self.model.clear()
         hits = self.results(text)
+        self._fill(hits)
+        if hits:
+            self.completer.complete(self.popup_rect())
+        else:
+            self.completer.popup().hide()
+
+    def _fill(self, hits):
         for e in hits:
             item = QStandardItem(e.label)
             item.setData(e.path, ROLE_PATH)
@@ -415,10 +493,6 @@ class SearchBox(QLineEdit):
             item.setEnabled(self._enabled(e))
             item.setEditable(False)
             self.model.appendRow(item)
-        if hits:
-            self.completer.complete(self.popup_rect())
-        else:
-            self.completer.popup().hide()
 
     def popup_rect(self):
         """Lage der Trefferliste (im Feld): mindestens ``POPUP_WIDTH`` breit, rechtsbündig, im Fenster."""
@@ -453,24 +527,29 @@ class SearchBox(QLineEdit):
         return self._can_run(entry)
 
     def _activated(self, index):
+        # Nicht im Klick der Trefferliste ausführen: Ein Dialog (``exec``) hält deren ``mouseReleaseEvent`` offen,
+        # und ``execute`` leert das Modell darunter (Bugliste 13, Absturz in ``QAbstractItemView::mouseReleaseEvent``).
         entry = index.data(ROLE_ENTRY)
-        self.execute(entry)
+        self.completer.popup().hide()
+        QTimer.singleShot(0, lambda: self.execute(entry))
 
     def _run_first(self):
         for row in range(self.model.rowCount()):
             item = self.model.item(row)
-            if item.isEnabled():
+            if item.isEnabled() and item.data(ROLE_ENTRY) is not None:
                 self.execute(item.data(ROLE_ENTRY))
                 return
 
     def execute(self, entry):
         if entry is None or not self._enabled(entry):
             return False
+        activation_guard.anchor()     # kein Neuaufbau unter dem Suchfeld, solange der Befehl läuft
         self.clear()
         self.completer.popup().hide()
         if entry.ribbon:
-            self._run(entry)
+            self._run(entry)        # merkt sich der Ribbon beim Auslösen (after_trigger)
         else:
+            self.used.emit(entry_key(entry))
             entry.ref.trigger()
         self.executed.emit()
         return True

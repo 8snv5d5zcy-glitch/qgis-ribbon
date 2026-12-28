@@ -4,7 +4,8 @@ import os
 
 import pytest
 
-from qgis_ribbon.core import config_loader, icons, yaml_cache
+from qgis_ribbon.core import config_loader, icons
+from qgis_ribbon.kit import yaml_cache
 
 
 @pytest.fixture(autouse=True)

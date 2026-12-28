@@ -14,6 +14,7 @@ NEW = {"digitalisieren_bezier", "digitalisieren_nurbs", "fasen_runden", "objekte
        "hoehenprofile_verwalten", "annotationen_waehlen", "netz_digitalisieren", "netz_erzwingen",
        "netz_reindizieren", "netz_alle_stuetzpunkte", "netz_isolierte_stuetzpunkte", "netz_transformieren"}
 # Bringen QGIS 4.2.3 beim Auslösen außerhalb des Kontextmenüs zum Absturz, auch ohne Projekt
+IN_MENUS = {"digitalisieren_bezier", "digitalisieren_nurbs"}
 CRASH = {"mActionRemoveVerticesFillingHole", "mActionRemoveVerticesWithoutFillingHole"}
 
 
@@ -34,9 +35,19 @@ def test_new_commands_only_where_qgis_knows_them():
 
 def test_default_arrangement_is_the_same_in_both_versions():
     old, new = config_loader.load(qgis_version=QGIS3), config_loader.load(qgis_version=QGIS4)
-    assert old.tabs == new.tabs
+    # gleiche Tabs, Gruppen und Elemente; nur Dropdowns haben in 3.44 weniger Einträge
+    assert [(t.id, [(g.id, [cz.element_key(e, "") for e in g.elements]) for g in t.groups]) for t in old.tabs] ==         [(t.id, [(g.id, [cz.element_key(e, "") for e in g.elements]) for g in t.groups]) for t in new.tabs]
     assert old.quick_access == new.quick_access
-    assert not NEW & {e.ref[0].id for e in ribbon_entries(new)}
+    assert not IN_MENUS & {e.ref[0].id for e in ribbon_entries(old)}
+    # nur als Eintrag eines Dropdowns (Digitalisiertechnik); in 3.44 fehlt der Eintrag im Menü
+    assert NEW & {e.ref[0].id for e in ribbon_entries(new)} == IN_MENUS
+
+
+def test_new_commands_may_be_menu_entries_only():
+    data = minimal(qgis_min=40000)
+    data["tabs"][0]["groups"][0]["items"].append({"menu": "M", "items": ["basis", "neu"]})
+    assert [c.id for c in config_loader.parse(data, QGIS4).tabs[0].groups[0].elements[-1].items] == ["basis", "neu"]
+    assert [c.id for c in config_loader.parse(data, QGIS3).tabs[0].groups[0].elements[-1].items] == ["basis"]
 
 
 def test_all_commands_of_qgis3_are_kept():

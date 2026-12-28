@@ -18,11 +18,12 @@ Alle Objekte sind unveränderlich; Listen sind Tupel.
 
 from dataclasses import dataclass, field
 from typing import Dict, Optional, Tuple, Union
-from .i18n import tr
+from ..kit.i18n import tr
 
 # Größen: large = großes Icon mit Text darunter, medium = kleines Icon mit
 # Text daneben, small = nur kleines Icon (Text im Tooltip).
 SIZES = ("large", "medium", "small")
+ICON_STATES = (None, "checked")   # Menu.icon_state
 # Befehlsarten: button = auslösbarer Befehl, control = Steuerelement
 # (Regler, Combobox, Galerie).
 COMMAND_KINDS = ("button", "control")
@@ -68,6 +69,11 @@ class Command:
     gallery: Optional[Gallery] = None
     # Erste QGIS-Version mit dieser Quelle (wie Qgis.QGIS_VERSION_INT); nur im Befehlsvorrat
     qgis_min: Optional[int] = None
+    # Kurzform eines langen QGIS-Namens (Beschriftung „QGIS-Namen (gekürzt)“, core.labels)
+    qgis_short: Optional[str] = None
+    # Echtes Tastenkürzel (portabel, z. B. "P"), nur für eigene Befehle (Quelle ``custom``):
+    # Vorgabe für die QGIS-Kürzelverwaltung, dort umbelegbar (qgis_integration.command_shortcuts)
+    shortcut: Optional[str] = None
 
     def __post_init__(self):
         if self.kind not in COMMAND_KINDS:
@@ -127,9 +133,13 @@ class Menu:
     # Schlüssel für Anpassungen (``customization.element_key``), unabhängig von der
     # Sprache; ohne Angabe die Beschriftung
     key: Optional[str] = None
+    # ``checked``: Icon des ersten angehakten Eintrags (z. B. Einrasttyp), sonst das feste Icon
+    icon_state: Optional[str] = None
 
     def __post_init__(self):
         _check_size(self.size)
+        if self.icon_state not in ICON_STATES:
+            raise ValueError(tr("Invalid icon state: %r") % self.icon_state)
 
 
 @dataclass(frozen=True)
@@ -184,6 +194,33 @@ class ExtensionSources:
         return name not in self.qgis_toolbars and name not in self.toolbars
 
 
+BACKSTAGE_KINDS = ("start", "templates", "actions", "save", "properties", "settings", "info")
+
+
+@dataclass(frozen=True)
+class BackstagePage:
+    """Seite der Projektansicht (Reiter „Project“): ``kind`` bestimmt den Inhalt, ``actions`` die Befehle."""
+
+    id: str
+    label: str
+    kind: str = "start"
+    actions: Tuple[Command, ...] = ()
+
+
+@dataclass(frozen=True)
+class Backstage:
+    """Projektansicht: eine Vollfläche mit Seitenleiste statt Gruppen (Abschnitt ``backstage``)."""
+
+    label: str
+    pages: Tuple[BackstagePage, ...] = ()
+
+    def page(self, page_id):
+        for p in self.pages:
+            if p.id == page_id:
+                return p
+        raise KeyError(page_id)
+
+
 @dataclass(frozen=True)
 class Ribbon:
     tabs: Tuple[Tab, ...]
@@ -191,6 +228,9 @@ class Ribbon:
     quick_access: Tuple[Command, ...] = ()
     hide_toolbars: Tuple[str, ...] = ()
     extensions: ExtensionSources = field(default_factory=ExtensionSources)
+    # Nur die geladene Definition trägt sie; Anordnung und Erweiterungen reichen sie nicht weiter
+    # (das Plugin liest sie aus der Basis)
+    backstage: Optional[Backstage] = None
 
     def tab(self, tab_id):
         for t in self.tabs:

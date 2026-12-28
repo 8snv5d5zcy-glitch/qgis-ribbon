@@ -7,19 +7,20 @@ QGIS Ribbon replaces the QGIS toolbars with a ribbon: commands sorted into tabs 
 ## Contents
 
 1. [Working with the ribbon](ribbon.md): tabs, contextual tabs, buttons, menus, galleries, Quick Access, minimizing
-2. [Ribbon in the layout window](layout.md): tabs, items, templates, page sizes, reports
-3. [Keyboard: KeyTips and search](keyboard.md): Alt, Alt+Q, your own KeyTips
-4. [Customizing the ribbon](customize.md): the editor, galleries, arrangements
-5. [Appearance](appearance.md): light and dark, accent colors, icons, the classic QGIS interface
-6. [Extensions](extensions.md): plugin commands, your own scripts and models
-7. [Additional tools](tools.md): domains and other commands of the ribbon
-8. [Georeferencing in the map](georeference.md): fitting images, control points, transformations, warping
-9. [Settings, reset and troubleshooting](troubleshooting.md)
+2. [Project view](project.md): the Project button, Start, Recently Opened, Templates, Save, Output
+3. [Ribbon in the layout window](layout.md): tabs, items, templates, page sizes, reports
+4. [Keyboard: KeyTips and search](keyboard.md): Alt, Alt+Q, your own KeyTips
+5. [Customizing the ribbon](customize.md): the editor, galleries, arrangements
+6. [Appearance](appearance.md): light and dark, accent colors, icons, the classic QGIS interface
+7. [Extensions](extensions.md): plugin commands, your own scripts and models
+8. [Additional tools](tools.md): domains and other commands of the ribbon
+9. [Georeferencing in the map](georeference.md): fitting images, control points, transformations, warping
+10. [Settings, reset and troubleshooting](troubleshooting.md)
 
 ## Opening this guide
 
 - the **?** button at the right end of the ribbon header,
-- **Ribbon Guide …** in the ▾ menu of the Quick Access Toolbar or in the right-click menu of the ribbon,
+- **Ribbon Guide …** in the right-click menu of the ribbon,
 - **Help › Plugins › QGIS Ribbon Guide** in the QGIS menu bar,
 - the **Help** button (or F1 in the editor) in the dialogs of the ribbon.
 
